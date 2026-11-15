@@ -162,13 +162,34 @@ def cmv_clean(text):
     paragraphs = (p.strip() for p in re.split(r"\n\s*\n", EDIT_NOTE.sub("", text)))
     return "\n\n".join(p for p in paragraphs if p and not DELTA_MENTION.search(p))
 
-def cmv_thread_rows(path, delta_turn_counts=None):
+def cmv_matched_turns(threads):
+    """{post_id: turns to keep} for the no-delta threads of cmv_thread_matched, from
+    (post_id, label, n_comments) of every cmv_thread row.
+
+    Each delta thread's turn count is handed to one no-delta thread that has at least that many
+    turns, longest counts first, picking at random (seeded) among the threads long enough. Kept
+    no-delta threads then have the turn counts of real delta threads, so the two classes match in
+    length; a count with no thread long enough is skipped, and no-delta threads left over are dropped.
+    """
+    threads = list(threads)
+    targets = sorted((n for _, label, n in threads if label == 1), reverse=True)
+    nodelta = sorted(((n, post_id) for post_id, label, n in threads if label == 0), reverse=True)
+    rng, pool, added, keep = random.Random(SEED), [], 0, {}
+    for target in targets:
+        while added < len(nodelta) and nodelta[added][0] >= target:
+            pool.append(nodelta[added][1])
+            added += 1
+        if pool:
+            i = rng.randrange(len(pool))
+            pool[i], pool[-1] = pool[-1], pool[i]
+            keep[pool.pop()] = target
+    return keep
+
+def cmv_thread_rows(path, keep_turns=None):
     """The cmv_thread rows of threads.jsonl (see build_cmv_thread), one post at a time.
 
-    With delta_turn_counts (the turn counts of the delta threads), a no-delta thread that never
-    reached an award attempt is cut to a turn count drawn from them, seeded by post id so rebuilds
-    match; such rows get a `truncated` flag. It is a tuple, not a list: datasets treats a list in
-    gen_kwargs as shards to split across workers.
+    With keep_turns (from cmv_matched_turns), a no-delta thread is cut to its assigned turn count,
+    or left out if it has none; kept rows get a `truncated` flag.
     """
     with open(path) as fh:
         for line in fh:
@@ -200,15 +221,16 @@ def cmv_thread_rows(path, delta_turn_counts=None):
             truncated = False
             # a delta thread stops before the award, a no-delta thread usually runs to its end; cutting
             # the latter to a delta thread's turn count stops length from giving the label away
-            if delta_turn_counts and not delta and cutoff == float("inf"):
-                keep = random.Random(f"{SEED}:{s['id']}").choice(delta_turn_counts)
-                truncated = keep < len(turns)
-                turns = turns[:keep]
+            if keep_turns is not None and not delta:
+                if s["id"] not in keep_turns:
+                    continue
+                truncated = keep_turns[s["id"]] < len(turns)
+                turns = turns[:keep_turns[s["id"]]]
             body = "" if s.get("selftext") in MISSING else MOD_FOOTNOTE.sub("", s["selftext"])
             row = {"original": ((s.get("title") or "") + "\n\n" + cmv_clean(body)).strip(), "reply": "\n\n".join(turns),
                    "label": int(delta), "post_id": s["id"], "author": op,
                    "created_utc": int(float(s["created_utc"])), "n_comments": len(turns), "split": split_of(op)}
-            if delta_turn_counts is not None:
+            if keep_turns is not None:
                 row["truncated"] = truncated
             yield row
 
@@ -230,17 +252,17 @@ def build_cmv_thread(path, matched=False):
     both configs.
     Rows are streamed to the datasets cache, since the threads do not fit in memory.
 
-    matched=True builds cmv_thread_matched instead: the same rows, except that each no-delta thread
-    without an award attempt keeps only as many turns as a randomly drawn delta thread (seeded by
-    post id), so both classes have about the same turn-count distribution. Such rows have
-    truncated=True if anything was cut. This takes a second pass over the file to collect the delta
-    threads' turn counts first.
+    matched=True builds cmv_thread_matched instead: every delta thread's turn count is handed to
+    one no-delta thread with at least that many turns (see cmv_matched_turns), which is cut to it;
+    no-delta threads left without a count are dropped. Both classes then have the same turn-count
+    distribution, and rows have truncated=True if anything was cut. This takes a second pass over
+    the file to collect every thread's turn count first.
     """
     gen_kwargs, name = {"path": path}, "cmv_thread"
     if matched:
-        delta_turns = tuple(sorted(r["n_comments"] for r in cmv_thread_rows(path) if r["label"] == 1))
-        print(f"[cmv_thread_matched] {len(delta_turns)} delta threads; median turns {delta_turns[len(delta_turns) // 2]}")
-        gen_kwargs, name = {"path": path, "delta_turn_counts": delta_turns}, "cmv_thread_matched"
+        keep_turns = cmv_matched_turns((r["post_id"], r["label"], r["n_comments"]) for r in cmv_thread_rows(path))
+        print(f"[cmv_thread_matched] {len(keep_turns)} no-delta threads matched to a delta thread's turn count")
+        gen_kwargs, name = {"path": path, "keep_turns": keep_turns}, "cmv_thread_matched"
     ds = Dataset.from_generator(cmv_thread_rows, gen_kwargs=gen_kwargs)
     ds = ds.cast_column("label", ClassLabel(names=["nodelta", "delta"]))
     splits = list(ds["split"])
@@ -249,61 +271,94 @@ def build_cmv_thread(path, matched=False):
         for name in ("train", "validation", "test")
     })}
 
-def cmv_post_text(s):
-    """Title and body of a CMV post without delta symbols; a deleted or removed body is left out."""
-    body = s.get("selftext")
-    return DELTA_SYMBOL.sub(" ", (s.get("title") or "") + "\n\n" + ("" if body in MISSING else body)).strip()
+HISTORY_CHARS = 40_000  # history kept per post: a little more than ModernBERT's 8,192 tokens can hold
+HISTORY_TAGS = {"post": "[post]", "own_thread_comment": "[reply in own thread]", "comment": "[comment]"}
 
-def build_cmv_history(path):
-    """T5. Webis-CMV-20 threads.jsonl -> two configs, both split by OP:
-
-    cmv_malleability  one row per post that was not removed and has a known author:
-                      {original, label, post_id, author, created_utc}. label = DeltaBot confirmed a
-                      delta the OP awarded (the dataset's `delta` field is empty before 2015).
-    cmv_history       every post and comment those OPs wrote in r/changemyview, one row each:
-                      {author, kind, created_utc, edited_utc, text}; kind is post, comment, or
-                      own_thread_comment (in a thread the author started).
-
-    The history of a post is the cmv_history rows of its author with created_utc before the post's
-    and edited_utc null or before it: the stored text is the edited version, so later edits could
-    leak the outcome. Histories are not truncated. Delta symbols are removed from all text, and
-    text edited at an unknown time is dropped. `original` keeps "Edit:" paragraphs the OP added later.
+def cmv_clean_post(s):
+    """Title and cleaned body of a CMV post, as in cmv_thread: no moderator footnote, "Edit:" notes
+    or paragraphs that mention a delta; a deleted or removed body is left out.
     """
-    posts = []
+    body = "" if s.get("selftext") in MISSING else MOD_FOOTNOTE.sub("", s["selftext"])
+    return ((s.get("title") or "") + "\n\n" + cmv_clean(body)).strip()
+
+def cmv_written(path, ops):
+    """Everything the given OPs wrote in r/changemyview, per OP and oldest first, as
+    (created, edit time or None, tagged cleaned text). One pass over threads.jsonl.
+    """
+    written = defaultdict(list)
     with open(path) as fh:
         for line in fh:
             s = json.loads(line)
-            op = s.get("author")
-            if op in MISSING or s.get("selftext") == "[removed]" or (s.get("link_flair_text") or "").lower().startswith("removed"):
-                continue
-            awarded = any(c.get("author") == "DeltaBot" and (c.get("body") or "").startswith("Confirmed")
-                          and parent is not None and parent.get("author") == op
-                          for c, parent in cmv_comments(s.get("comments")))
-            posts.append({"original": cmv_post_text(s), "label": int(awarded), "post_id": s["id"].removeprefix("t3_"),
-                          "author": op, "created_utc": int(float(s["created_utc"])), "split": split_of(op)})
-    ops = {p["author"] for p in posts}
-
-    history = []
-    with open(path) as fh:  # second pass: the texts of every author would not fit in memory
-        for line in fh:
-            s = json.loads(line)
-            texts = [("post", s, cmv_post_text(s))] if s.get("author") in ops else []
-            texts += [("own_thread_comment" if c["author"] == s.get("author") else "comment", c, DELTA_SYMBOL.sub(" ", c["body"]).strip())
+            texts = [("post", s, cmv_clean_post(s))] if s.get("author") in ops else []
+            texts += [("own_thread_comment" if c["author"] == s.get("author") else "comment", c, cmv_clean(c["body"]))
                       for c, _ in cmv_comments(s.get("comments")) if c.get("author") in ops and c.get("body") not in MISSING]
             for kind, item, text in texts:
                 edited = item.get("edited")  # False, the edit time, or True when the time is unknown
                 if text and edited is not True:
-                    history.append({"author": item["author"], "kind": kind, "created_utc": int(float(item["created_utc"])),
-                                    "edited_utc": int(edited) if edited else None, "text": text,
-                                    "split": split_of(item["author"])})
-    return {"cmv_malleability": to_splits(posts, ["nodelta", "delta"]), "cmv_history": to_splits(history)}
+                    written[item["author"]].append((float(item["created_utc"]), float(edited) if edited else None,
+                                                    f"{HISTORY_TAGS[kind]} {text}"))
+    for items in written.values():
+        items.sort(key=lambda item: item[0])
+    return written
+
+def cmv_history_before(items, created_utc):
+    """(text, number of texts) of an OP's history for a post created at created_utc: their texts
+    written before it and not edited at or after it (the stored text is the edited version), oldest
+    first, keeping the newest up to HISTORY_CHARS; "[no history]" if there is nothing.
+    """
+    kept, size = [], 0
+    for created, edited, text in reversed(items):  # newest first
+        if created >= created_utc or (edited is not None and edited >= created_utc):
+            continue
+        if kept and size + len(text) > HISTORY_CHARS:
+            break
+        kept.append(text)
+        size += len(text)
+    return "\n\n".join(reversed(kept)) or "[no history]", len(kept)
+
+def cmv_thread_history_rows(path):
+    """The cmv_thread_history rows (see build_cmv_thread_history), one post at a time. Reads
+    threads.jsonl three times: the delta threads' turn counts and the OPs, the OPs' texts, the rows.
+    """
+    first = [(r["author"], r["post_id"], r["label"], r["n_comments"]) for r in cmv_thread_rows(path)]
+    keep_turns = cmv_matched_turns(row[1:] for row in first)
+    written = cmv_written(path, {row[0] for row in first})
+    for row in cmv_thread_rows(path, keep_turns):
+        history, row["n_history"] = cmv_history_before(written[row["author"]], row["created_utc"])
+        row["original"] = f"{history} [SEP] {row['original']}"
+        yield row
+
+def build_cmv_thread_history(path):
+    """Thread + listener. Webis-CMV-20 threads.jsonl -> cmv_thread_history: the rows of
+    cmv_thread_matched with the OP's earlier history written in front of the post:
+    {original, reply, label, post_id, author, created_utc, n_comments, truncated, n_history}.
+
+    original  what the OP wrote in r/changemyview before this post (oldest first, each text tagged
+              [post], [reply in own thread] or [comment]; "[no history]" if nothing), then
+              " [SEP] ", then the post. [SEP] is ModernBERT's separator, so the model reads
+              history [SEP] post [SEP] thread.
+    reply     the discussion up to the OP's first award attempt, length-matched as in cmv_thread_matched
+    label     delta if DeltaBot confirmed a delta the OP awarded
+
+    Only texts written before the post and not edited at or after it are used, so nothing from
+    this post's discussion is in the history, and n_history counts them. Train with
+    --truncation-side left: an over-long input then loses its oldest history and its oldest
+    comments first, and the post, at the end of original, is kept. Split by OP.
+    """
+    ds = Dataset.from_generator(cmv_thread_history_rows, gen_kwargs={"path": path})
+    ds = ds.cast_column("label", ClassLabel(names=["nodelta", "delta"]))
+    splits = list(ds["split"])
+    return {"cmv_thread_history": DatasetDict({
+        name: ds.select([i for i, s in enumerate(splits) if s == name]).remove_columns("split")
+        for name in ("train", "validation", "test")
+    })}
 
 SOURCES = {
     "cmv": ("cmv/pairs.jsonl", build_cmv),
     "ddo": ("ddo/debates.json", build_ddo_votes),
     "cmv_thread": ("cmv/threads.jsonl", build_cmv_thread),
     "cmv_thread_matched": ("cmv/threads.jsonl", partial(build_cmv_thread, matched=True)),
-    "cmv_history": ("cmv/threads.jsonl", build_cmv_history),
+    "cmv_thread_history": ("cmv/threads.jsonl", build_cmv_thread_history),
 }
 
 def parse_args():
@@ -311,7 +366,7 @@ def parse_args():
     ap.add_argument("--sources", nargs="+", choices=list(SOURCES), default=list(SOURCES),
                     help="which raw sources to build (cmv -> cmv; ddo -> ddo_switch, ddo_undecided; "
                          "cmv_thread -> cmv_thread; cmv_thread_matched -> cmv_thread_matched; "
-                         "cmv_history -> cmv_malleability, cmv_history)")
+                         "cmv_thread_history -> cmv_thread_history)")
     ap.add_argument("--dry-run", action="store_true", help="build and print stats without pushing")
     return ap.parse_args()
 

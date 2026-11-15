@@ -27,17 +27,15 @@ attempt and keep every comment, so the two classes differ in length and in how t
 model next to `n_comments` alone. Bot comments, `Edit:` notes and paragraphs that mention a delta are
 removed. Threads are split by post with the same rule as `cmv`, so a post is in the same split in both.
 
-T5 (will the OP award a delta, given their history?) uses two more configs, both split by OP:
-
-| Config | Rows | Columns |
-|--------|------|---------|
-| `cmv_malleability` | one per CMV post that was not removed and has a known author (41,714) | `original` (title + selftext), `label` (`delta` if DeltaBot confirmed a delta the OP awarded), `post_id`, `author`, `created_utc` |
-| `cmv_history` | every post and comment those OPs wrote in r/changemyview (1,684,662) | `author`, `kind` (`post`, `comment`, `own_thread_comment`), `created_utc`, `edited_utc`, `text` |
-
-The history of a post is the `cmv_history` rows of its `author` with `created_utc` before the post's
-and `edited_utc` null or before it. Apply both conditions: the stored text is the edited version, so a
-later edit can reveal the outcome. Histories are not truncated (21% of posts have more than about
-8,192 tokens of history; 39% have none). Delta symbols are removed from all text.
+`cmv_thread_history` adds the listener to the thread task: the rows of `cmv_thread_matched` with
+the OP's history written in front of the post, so `original` is `history [SEP] post` and `reply` is
+the thread. The history is what the OP wrote in r/changemyview before the post, leaving out
+texts edited at or after it (the stored text is the edited version, so a later edit can reveal the
+outcome), oldest first, each text tagged `[post]`, `[reply in own thread]` or `[comment]`
+(`[no history]` if nothing), cleaned like `cmv_thread`, newest 40,000 characters; `n_history` counts the texts. `[SEP]` is
+ModernBERT's separator, so the model reads `history [SEP] post [SEP] thread`. With
+`--truncation-side left` an over-long input loses its oldest history and oldest comments first and
+keeps the post. Comparing it with `cmv_thread_matched` shows what the listener's history adds.
 
 ## Setup
 
@@ -57,7 +55,7 @@ export HF_TOKEN=hf_xxx
 Raw inputs (gitignored), relative to the project root:
 - `cmv/pairs.jsonl` — decompressed `pairs.jsonl.bz2` from [Webis-CMV-20](https://zenodo.org/records/3778298)
 - `ddo/debates.json` — from the DDO corpus
-- `cmv/threads.jsonl` — decompressed `threads.jsonl.bz2` from Webis-CMV-20 (3.6 GB; only for `--sources cmv_thread` and `cmv_history`)
+- `cmv/threads.jsonl` — decompressed `threads.jsonl.bz2` from Webis-CMV-20 (3.6 GB; only for the `cmv_thread*` sources)
 
 ```bash
 # build and print split/label counts without pushing
@@ -66,14 +64,11 @@ python scripts/create_dataset.py --dry-run
 # build and push every config (or one source: --sources cmv)
 python scripts/create_dataset.py
 
-# T5 configs only (about 2 minutes, 2.5 GB of memory)
-python scripts/create_dataset.py --sources cmv_history
-```
 # cmv_thread only: about 2 minutes; the threads are streamed to the datasets cache (about 2 GB)
 python scripts/create_dataset.py --sources cmv_thread
 
-# T5 configs only (about 2 minutes, 2.5 GB of memory)
-python scripts/create_dataset.py --sources cmv_history
+# thread + listener: cmv_thread_matched with the OP's history in front of the post (three passes, about 6 minutes)
+python scripts/create_dataset.py --sources cmv_thread_history
 ```
 
 ## 2. Fine-tune & publish the model — `scripts/train_delta.py`
