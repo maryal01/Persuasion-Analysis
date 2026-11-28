@@ -11,10 +11,11 @@ Research questions: (1) can we predict whether a listener changes their mind, gi
 | Task | Definition | Status |
 |---|---|---|
 | T1 CMV persuasion | score both replies of a (delta, no-delta) pair; the delta reply should score higher | first run done (ModernBERT-base, text only, pairwise acc 66.1%, one seed; `RESULTS.md`) |
-| T2 DDO persuasion | decided voter: did they switch; tied voter: Pro/Con/Tie after | first runs done (ModernBERT-base, text only, one seed; `RESULTS.md`): `ddo_switch` AUROC 0.719, `ddo_undecided` macro-F1 0.360 against 0.319 for always "tie" and 0.377 for a year-only rule |
-| T3 Audience profiling | predict a person's stance on broad dimensions from their activity | not started |
+| T2 DDO persuasion | decided voter: did they switch; tied voter: Pro/Con/Tie after | done (ModernBERT-base, three seeds; `RESULTS.md`): `ddo_switch` AUROC 0.708 text only, 0.744 with the voter's self-reported profile, 0.764 with T3 labels filled in where the voter reported none; `ddo_undecided` macro-F1 0.374 text only and 0.380 with the profile, against 0.382 for the year of the debate alone. Not done: Longpre et al. (2019) retrained on our splits |
+| T3 Audience profiling | predict a person's stance on broad dimensions from their activity | done on DDO (`RESULTS.md`): six labels from a user's text, macro-F1 0.395 for ModernBERT-base (three seeds) against 0.416 for TF-IDF; inferred profiles for all DDO users with text are in `ddo_profiles_inferred` (Hub branch `t3`). Not done: CMV posters |
 | T4 DDO vote prediction | reproduce Durmus & Cardie's "more convincing" vote prediction | not started |
 | T5 CMV malleability | from the OP's post and history, predict whether they award any delta | dataset configs built (`cmv_malleability`, `cmv_history`: each OP's CMV posts and comments from `threads.jsonl`), not trained; 21% of posts have more history than 8,192 tokens |
+| RQ2 transfer | CMV and DDO in one format (claim, position before, the other side's arguments); train on one platform, test on the other; train on both | text-only runs done (three seeds; `RESULTS.md`): weak transfer in both directions, above a length-only baseline; CMV data does not help on DDO. Not done: the runs with the inferred profile in the input |
 
 Training runs on Purdue RCAC Gilbreth (`train.sub`). Hugging Face org `nlp-final-project11` holds the datasets (`persuasion-datasets`, branch `t1-t2`) and private models (`nlp-project-modernbert-<config>`).
 

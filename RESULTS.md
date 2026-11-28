@@ -130,3 +130,114 @@ and 95.1% for always "tie". Its test set is different, so the two runs can't be 
   7,091 test rows have 3,649 distinct inputs, and in 347 debates the tied voters end differently.
 - A later "tied before" can still be a skipped answer, and that can't be told apart from a real tie.
 - Inputs are cut at 4,096 tokens, while the proposal planned 8k.
+
+### Later T2 runs: voter profile, three seeds, controls
+
+Runs after the two first ones above. The numbers are from the analysis READMEs named in each block,
+which also have the run commands, the paired tests and what was checked. A model row with ± is the
+mean over seeds 42, 43 and 44 and the standard deviation between them; its 95% interval is that of
+the mean, from a bootstrap over debates. Rows marked **(extension)** use the voter's voting record,
+which is not part of the audience description in the proposal.
+
+**`ddo_switch`** (same 5,845 test votes, 368 switched):
+
+| Model | Test AUROC | 95% interval | F1 (switched) |
+|---|---|---|---|
+| Side before × year, logistic regression, no text | 0.643 | 0.612–0.671 | |
+| Profile only, logistic regression, no text | 0.678 | 0.650–0.706 | |
+| ModernBERT, text only | 0.708 ± 0.011 | 0.679–0.736 | 0.200 |
+| **ModernBERT, text + audience (self-reported profile)** | **0.744 ± 0.006** | 0.716–0.767 | 0.241 |
+| ModernBERT, text + audience, filled profiles (T3 labels where the voter reported none) | 0.764 ± 0.017 | 0.736–0.788 | 0.253 |
+| Voting record, logistic regression, no text **(extension)** | 0.790 | 0.765–0.813 | |
+| Text only and voting record, combined after training **(extension)** | 0.833 ± 0.004 | 0.808–0.854 | |
+| One ModernBERT reading text + voting record **(extension)** | 0.830 ± 0.012 | 0.809–0.850 | 0.341 |
+
+- **The profile helps:** text + audience minus text only is +0.036 (95% interval +0.019 to +0.053,
+  permutation test p = 0.0005). With the profiles swapped between voters the seed-42 model loses 0.055
+  (`analysis/2026-11-19_t2-compare-models/`, `analysis/2026-11-17_t2-audience-input/`).
+- **Inferred profiles help the voters who reported none:** filled minus self-reported profiles is
+  +0.020 (+0.007 to +0.030, p = 0.0015). On the 21.7% of test votes whose voter reported no profile
+  the AUROC goes from 0.654 to 0.728, in every seed; on the others the two models are level. Given
+  inferred profiles in place of the reported ones, the seed-42 model loses 0.031
+  (`analysis/2026-11-20_t2-audience-filled/`).
+- **Baselines without text:** `analysis/2026-11-16_t2-listener-baseline/`. **Voting record:**
+  `analysis/2026-11-19_t2-voter-record/`.
+- **Later debates** (temporal split, train through 2015, one seed): text only 0.700, text + audience
+  0.758 (`analysis/2026-11-19_t2-temporal-split/`).
+- **8,192 tokens** (one seed): 0.752 against 0.744 at 4,096 (+0.008, p = 0.26;
+  `analysis/2026-11-19_t2-token-lengths/`).
+
+**`ddo_undecided`** (same 7,091 test votes), three seeds:
+
+| Model | Test macro-F1 |
+|---|---|
+| Always "tie" | 0.319 |
+| ModernBERT, text only | 0.374 |
+| ModernBERT, text + audience (self-reported profile) | 0.380 |
+| Year of the debate, logistic regression, no text | 0.382 |
+
+- **No clear gain from the profile:** +0.006 (−0.002 to +0.014, p = 0.15), and neither model is above
+  the year alone (`analysis/2026-11-19_t2-undecided-audience/`).
+- **Prior work:** scored as Longpre et al. (2019) score, on the tied voters who chose a side, the
+  text-only model picks the right side for 67.1% (majority side 56.1%). Their model is not retrained
+  on our splits (`analysis/2026-11-20_t2-prior-work/`).
+
+**Models.** On the Hub (private, `nlp-final-project11/nlp-project-modernbert-<run>`): `ddo_switch`,
+`ddo_switch-audience-self` and `ddo_switch-record-all` with seeds 42, 43 and 44 (`-seed43`, `-seed44`),
+`ddo_switch-audience-self-len8192`, `ddo_switch-audience-self-record-all`, `ddo_switch-record-earlier`
+and `ddo_undecided`. The other runs (filled profiles, temporal split, the `ddo_undecided` seeds and
+text + audience runs) ran without `--push`; their models are in `outputs/` on Gilbreth scratch, which
+is purged after 60 days. Slurm job ids of these runs are in the job logs on Gilbreth and are not copied
+here.
+
+## T3: audience profiling (`ddo_users`)
+
+One model predicts six self-reported stance labels of a DDO user from the text the user wrote
+(debate arguments, comments, opinion arguments, poll votes). The split by user is that of `ddo_users`;
+items from debates in T2's validation or test split are left out. The metric is **macro-F1** per label on the
+test users who reported that label.
+
+| Label | Test users | Random | TF-IDF, class-weighted | ModernBERT-base (three seeds) |
+|---|---|---|---|---|
+| economy | 1,164 | 0.333 | 0.418 | 0.413 ± 0.003 |
+| social issues | 1,427 | 0.333 | 0.462 | 0.439 ± 0.009 |
+| personal liberties | 1,271 | 0.333 | 0.450 | 0.416 ± 0.012 |
+| foreign policy | 991 | 0.333 | 0.424 | 0.411 ± 0.008 |
+| religion | 1,374 | 0.250 | 0.395 | 0.395 ± 0.007 |
+| political ideology group | 1,122 | 0.200 | 0.345 | 0.297 ± 0.005 |
+| mean of the six | | | **0.416** | 0.395 ± 0.004 |
+
+- **ModernBERT is above random on every label and not above the class-weighted TF-IDF baseline**
+  (`analysis/2026-11-16_t3-baselines/`, `analysis/2026-11-17_t3-modernbert/`). The two were not
+  compared in a paired test.
+- **Inferred profiles.** The seed-42 model wrote a profile for all 40,739 DDO users with text
+  (config `ddo_profiles_inferred` on branch `t3` of the private dataset repo). On held-out users the
+  predicted class equals the self-reported one in 31% to 49% of the cases, depending on the label
+  (`analysis/2026-11-17_t3-inferred-profiles/`). Their use in T2 is in the block above.
+- Model: `nlp-final-project11/nlp-project-modernbert-t3_profiles` (private, seed 42); seeds 43 and 44
+  are on Gilbreth scratch only. 4,096 tokens per user, one learning rate (2e-5), not tuned.
+- **Not done:** profiles for CMV posters.
+
+## RQ2: transfer between CMV and DDO (`ddo_common`, `cmv_common`, `joint_common`)
+
+Both tasks in one format: the claim, the listener's position before, and the arguments for the other
+side, labelled persuaded or not (branch `rq2` of the private dataset repo). Text only: no audience
+profile is in the input. Three seeds per run; the full tables and paired tests are in
+`analysis/2026-11-20_rq2-transfer/`.
+
+| Trained on | DDO test AUROC (5,845 votes) | CMV test AUROC (1,074 pairs) | CMV pairwise accuracy |
+|---|---|---|---|
+| DDO only | 0.703 ± 0.006 | 0.556 ± 0.000 | 58.2% |
+| CMV only | 0.586 ± 0.006 | 0.648 ± 0.003 | 67.3% |
+| CMV first, then DDO | 0.700 ± 0.009 | 0.574 ± 0.008 | 60.5% |
+| CMV and DDO together | 0.700 ± 0.004 | 0.648 ± 0.003 | 67.2% |
+| Length only, fitted on the other platform | 0.532 | 0.516 | 52.9% |
+
+- **Persuasion signals transfer in both directions, weakly:** the model trained on the other
+  platform is above the length-only baseline (+0.054, p = 0.017 on DDO; +0.040, p = 0.0005 on CMV)
+  and about 0.1 below the model trained on the platform itself.
+- **CMV data does not help on DDO:** −0.003 for CMV first, then DDO (p = 0.43) and −0.003 for
+  training on both (p = 0.47).
+- The CMV split is that of `cmv` on Hub branch `main` (1,074 test pairs), not the split of the T1 run
+  above (1,019 pairs on `t1-t2`), so 67.3% here and 66.1% there are not a paired comparison.
+- The models are in `outputs/` on Gilbreth scratch only (runs without `--push`).
