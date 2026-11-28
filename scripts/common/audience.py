@@ -9,6 +9,12 @@ A voter with no known label gets "Voter profile: unknown". The line is appended 
 sits in front of the debate, after the resolution and the voter's side before the debate. Column and
 class names are read from the dataset.
 
+CMV (the common format of RQ2, scripts/t1_t2/build_common.py): the listener is the author of the post.
+Nobody reports a profile there, so the only source is `inferred`: the labels the T3 model predicted from
+the post and the author's earlier CMV writing, one row per post (`cmv_profiles_inferred`, written by
+scripts/t3/infer_cmv_profiles.py). A row is matched by its voter where it has one and by its post
+otherwise; the line has the same form on both platforms.
+
 Sources (`--audience` of scripts/train_delta.py):
     self       the labels the voter reported themselves (`ddo_users`)
     inferred   the labels the T3 model predicted from the voter's text (`ddo_profiles_inferred`, written
@@ -30,12 +36,14 @@ import random
 from collections import Counter
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-from datasets import ClassLabel, DatasetDict, load_dataset
+from datasets import ClassLabel, Dataset, DatasetDict, load_dataset
 
 PROFILES_REPO = "nlp-final-project11/persuasion-datasets"
 PROFILES_REVISION = "main"
 SELF_CONFIG = "ddo_users"
 INFERRED_CONFIG = "ddo_profiles_inferred"
+POSTS_CONFIG = "cmv_profiles_inferred"  # one row per CMV post, key `post_id`
+CMV_CONFIG = "cmv_common"  # the CMV rows of the common format, with their post ids
 AUDIENCE_SOURCES = ("none", "self", "inferred", "filled")
 UNKNOWN_PROFILE = "Voter profile: unknown"
 SEED = 42
@@ -50,9 +58,11 @@ def profile_line(values: Dict[str, Optional[str]]) -> str:
     return "Voter profile: " + "; ".join(f"{column.replace('_', ' ')}: {value or 'unknown'}" for column, value in values.items())
 
 
-def load_labels(config: str, repo: str = PROFILES_REPO, revision: str = PROFILES_REVISION) -> Tuple[Labels, Set[str]]:
-    """The label (ClassLabel) columns of a users table as class names per user, and the users flagged
-    `in_training` if the table has that column (the T3 model was trained on them). Streams the table."""
+def load_labels(config: str, repo: str = PROFILES_REPO, revision: str = PROFILES_REVISION,
+                key: str = "user") -> Tuple[Labels, Set[str]]:
+    """The label (ClassLabel) columns of a profile table as class names per user (or per value of another
+    `key` column), and the users flagged `in_training` if the table has that column (the T3 model was
+    trained on them). Streams the table."""
     ds = load_dataset(repo, config, revision=revision, streaming=True, token=os.environ.get("HF_TOKEN"))
     features = next(iter(ds.values())).features
     if features is None:
@@ -61,11 +71,11 @@ def load_labels(config: str, repo: str = PROFILES_REPO, revision: str = PROFILES
     flag = ["in_training"] if "in_training" in features else []
     labels, in_training = {}, set()
     for split in ds.values():  # these tables are split by user for T3; a T2 voter can be in any split
-        for row in split.select_columns(["user", *class_names, *flag]):
-            labels[row["user"]] = {name: None if row[name] is None else classes[row[name]]
-                                   for name, classes in class_names.items()}
+        for row in split.select_columns([key, *class_names, *flag]):
+            labels[row[key]] = {name: None if row[name] is None else classes[row[name]]
+                                for name, classes in class_names.items()}
             if flag and row["in_training"]:
-                in_training.add(row["user"])
+                in_training.add(row[key])
     return labels, in_training
 
 
@@ -90,6 +100,39 @@ def load_profiles(source: str, repo: str = PROFILES_REPO, revision: str = PROFIL
     return {user: profile_line(values) for user, values in labels.items()}, in_sample
 
 
+def load_post_profiles(repo: str = PROFILES_REPO, revision: str = PROFILES_REVISION) -> Dict[str, str]:
+    """CMV post id -> profile line of the post's author, as the T3 model inferred it."""
+    return {post: profile_line(values) for post, values in load_labels(POSTS_CONFIG, repo, revision, key="post_id")[0].items()}
+
+
+def add_post_ids(ds: DatasetDict, repo: str, revision: str) -> DatasetDict:
+    """`joint_common` holds the CMV training rows without their post id. Look it up in `cmv_common` by the
+    row's two texts, and add it as a `post_id` column to every split that has such rows. Every row
+    without a voter must be found."""
+    def needs(split: Dataset) -> bool:
+        return "post_id" not in split.column_names and ("voter" not in split.column_names or None in set(split["voter"]))
+    if not any(needs(split) for split in ds.values()):
+        return ds
+    posts: Dict[Tuple[str, str], str] = {}
+    cmv = load_dataset(repo, CMV_CONFIG, revision=revision, token=os.environ.get("HF_TOKEN"))
+    for split in cmv.values():
+        for original, reply, post in zip(split["original"], split["reply"], split["post_id"]):
+            posts.setdefault((original, reply), post)
+    out = {}
+    for name, split in ds.items():
+        if not needs(split):
+            out[name] = split
+            continue
+        voters = split["voter"] if "voter" in split.column_names else [None] * len(split)
+        ids = [None if voter else posts.get(texts) for voter, texts in zip(voters, zip(split["original"], split["reply"]))]
+        missing = sum(voter is None and post is None for voter, post in zip(voters, ids))
+        if missing:
+            raise SystemExit(f"{missing} {name} rows have no voter and are not rows of {CMV_CONFIG} on branch {revision}")
+        print(f"[AUDIENCE] {name}: post id found in {CMV_CONFIG} for {sum(post is not None for post in ids)} rows without a voter")
+        out[name] = split.add_column("post_id", ids)
+    return DatasetDict(out)
+
+
 def swap_voters(voters: Iterable[str], seed: int = SEED) -> Dict[str, str]:
     """Control: every distinct voter mapped to another one (the next in a seeded random order), so nobody
     keeps their own profile and a voter gets the same wrong profile on all rows."""
@@ -104,25 +147,47 @@ def profiles_for(voters: List[str], lines: Dict[str, str], shuffle: bool = False
     return [lines.get(donor.get(voter, voter), UNKNOWN_PROFILE) for voter in voters]
 
 
+def row_profiles(split: Dataset, lines: Dict[str, str], post_lines: Dict[str, str], shuffle: bool = False) -> List[str]:
+    """The profile line of every row: its voter's where the row has a voter (DDO), otherwise its post's
+    (CMV). With shuffle, voters are swapped among voters and posts among posts."""
+    n = len(split)
+    voters = list(split["voter"]) if "voter" in split.column_names else [None] * n
+    posts = list(split["post_id"]) if "post_id" in split.column_names else [None] * n
+    out: List[Optional[str]] = [None] * n
+    for keys, table, rows in ((voters, lines, [i for i in range(n) if voters[i] is not None]),
+                              (posts, post_lines, [i for i in range(n) if voters[i] is None and posts[i] is not None])):
+        for i, line in zip(rows, profiles_for([keys[i] for i in rows], table, shuffle)):
+            out[i] = line
+    if None in out:
+        raise SystemExit("--audience needs a `voter` or a `post_id` on every row; "
+                         f"{out.count(None)} rows have neither")
+    return out
+
+
 def add_profiles(ds: DatasetDict, source: str, shuffle: bool = False, lines: Optional[Dict[str, str]] = None,
-                 revision: str = PROFILES_REVISION) -> DatasetDict:
-    """Append each row's voter profile to `original`. `lines` (user -> profile line) is loaded for
-    `source` from branch `revision` of the dataset repo when not given."""
-    if any("voter" not in split.column_names for split in ds.values()):
-        raise SystemExit("--audience needs a config with a `voter` column (ddo_switch, ddo_undecided)")
+                 revision: str = PROFILES_REVISION, post_lines: Optional[Dict[str, str]] = None) -> DatasetDict:
+    """Append each row's listener profile to `original`: the voter's on DDO rows, the post author's on
+    CMV rows. `lines` (user -> profile line) and `post_lines` (CMV post id -> profile line) are loaded
+    for `source` from branch `revision` of the dataset repo when not given."""
+    with_voter = any("voter" in split.column_names and any(v is not None for v in split["voter"]) for split in ds.values())
+    with_post = any("post_id" in split.column_names and any(p is not None for p in split["post_id"]) for split in ds.values())
+    if with_post and source != "inferred" and post_lines is None:
+        raise SystemExit(f"CMV posters report no profile, so rows of CMV posts need --audience inferred, not {source}")
     in_sample: Set[str] = set()
     if lines is None:
-        lines, in_sample = load_profiles(source, revision=revision)
+        lines, in_sample = load_profiles(source, revision=revision) if with_voter else ({}, set())
+    if post_lines is None:
+        post_lines = load_post_profiles(revision=revision) if with_post else {}
     out = {}
     for name, split in ds.items():
-        voters = list(split["voter"])
-        own = profiles_for(voters, lines)
-        used = profiles_for(voters, lines, shuffle)
+        voters = list(split["voter"]) if "voter" in split.column_names else []
+        own = row_profiles(split, lines, post_lines)
+        used = row_profiles(split, lines, post_lines, shuffle)
         known = sum(line != UNKNOWN_PROFILE for line in own) / max(len(own), 1)
         note = f"; shuffled: {sum(a != b for a, b in zip(own, used)) / max(len(own), 1):.1%} of rows got a different line" if shuffle else ""
         if in_sample:
             note += f"; {sum(voter in in_sample for voter in voters) / max(len(voters), 1):.1%} of rows use a label predicted for a user the T3 model was trained on"
-        print(f"[AUDIENCE] {name}: {known:.1%} of {len(own)} rows have a voter with a known {source} profile{note}")
+        print(f"[AUDIENCE] {name}: {known:.1%} of {len(own)} rows have a listener with a known {source} profile{note}")
         original = [f"{text}\n{line}" for text, line in zip(split["original"], used)]
         out[name] = split.remove_columns("original").add_column("original", original)
     return DatasetDict(out)

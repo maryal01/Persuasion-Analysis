@@ -94,16 +94,23 @@ def predict(model: AutoModelForSequenceClassification, tok: AutoTokenizer, texts
     return logits, tokens
 
 
-def build_table(users: List[str], splits: List[str], in_training: List[bool], logits: np.ndarray, tokens: np.ndarray,
-                class_names: Dict[str, List[str]]) -> DatasetDict:
-    """One row per user, in the split the user has in the users table."""
-    blocks = label_blocks(class_names)
-    columns = {"user": users}
-    features = {"user": Value("string")}
-    for column, (start, end) in blocks.items():
+def label_columns(logits: np.ndarray, class_names: Dict[str, List[str]]) -> Tuple[Dict[str, list], Dict[str, object]]:
+    """The table columns of the predictions and their features: per label column the predicted class and
+    the probability of each class."""
+    columns, features = {}, {}
+    for column, (start, end) in label_blocks(class_names).items():
         probs = torch.softmax(torch.tensor(logits[:, start:end]), dim=-1).numpy()
         columns[column], columns[f"{column}_probs"] = probs.argmax(-1).tolist(), probs.tolist()
         features[column], features[f"{column}_probs"] = ClassLabel(names=class_names[column]), Sequence(Value("float32"))
+    return columns, features
+
+
+def build_table(users: List[str], splits: List[str], in_training: List[bool], logits: np.ndarray, tokens: np.ndarray,
+                class_names: Dict[str, List[str]]) -> DatasetDict:
+    """One row per user, in the split the user has in the users table."""
+    predicted, predicted_features = label_columns(logits, class_names)
+    columns = {"user": users, **predicted}
+    features = {"user": Value("string"), **predicted_features}
     columns.update(tokens=tokens.tolist(), in_training=in_training)
     features.update(tokens=Value("int32"), in_training=Value("bool"))
     table = Dataset.from_dict(columns, features=Features(features))

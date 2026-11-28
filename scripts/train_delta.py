@@ -20,7 +20,7 @@ from transformers import (
     set_seed,
 )
 
-from common.audience import AUDIENCE_SOURCES, add_profiles
+from common.audience import AUDIENCE_SOURCES, add_post_ids, add_profiles
 from common.splits import SPLIT_KINDS, temporal_split
 from common.voter_record import RECORD_KINDS, add_records
 
@@ -60,10 +60,11 @@ def parse_args():
                          "see scripts/common/splits.py). Such a run has -temporal after the config in its name "
                          "(default: %(default)s)")
     ap.add_argument("--audience", choices=AUDIENCE_SOURCES, default="none",
-                    help="write the voter's profile in front of the debate (DDO configs only): self = the labels the "
-                         "voter reported (ddo_users); inferred = the labels the T3 model predicted from their text "
-                         "(ddo_profiles_inferred); filled = reported where known, predicted otherwise. "
-                         "Such a run is named <config>-audience-<source> (default: %(default)s)")
+                    help="write the listener's profile in front of the arguments: self = the labels a DDO voter "
+                         "reported (ddo_users); inferred = the labels the T3 model predicted from their text "
+                         "(ddo_profiles_inferred; for the author of a CMV post in the common format, "
+                         "cmv_profiles_inferred); filled = reported where known, predicted otherwise. CMV rows "
+                         "take inferred only. Such a run is named <config>-audience-<source> (default: %(default)s)")
     ap.add_argument("--audience-revision", default="main",
                     help="branch of the dataset repo that holds the profile tables (default: %(default)s)")
     ap.add_argument("--eval-only", nargs="?", const="", metavar="MODEL",
@@ -175,6 +176,7 @@ def main():
     if args.smoke:
         ds = DatasetDict({k: v.select(range(32)) for k, v in ds.items()})
     if args.audience != "none":
+        ds = add_post_ids(ds, DATASET_REPO, args.dataset_revision)  # joint_common: the CMV rows' post ids
         ds = add_profiles(ds, args.audience, args.shuffle_audience, revision=args.audience_revision)
     if args.voter_record != "none":  # after the profile, so the input is: resolution, side before, profile, record, debate
         ds = add_records(ds, args.voter_record, shuffle=args.shuffle_audience)

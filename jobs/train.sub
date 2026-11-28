@@ -39,10 +39,15 @@ shift || true
 #   sbatch -A <account> jobs/train.sub t3_profiles --bf16 --push
 # t3_profiles_infer runs that model over every user with text (scripts/t3/infer_profiles.py):
 #   sbatch -A <account> jobs/train.sub t3_profiles_infer --bf16 --push
+# t3_cmv_profiles_infer runs it over the author of every CMV post of the common format
+# (scripts/t3/infer_cmv_profiles.py):
+#   sbatch -A <account> jobs/train.sub t3_cmv_profiles_infer --bf16 --push
 if [[ $CONFIG == t3_profiles ]]; then
     TRAIN=(scripts/t3/train.py)
 elif [[ $CONFIG == t3_profiles_infer ]]; then
     TRAIN=(scripts/t3/infer_profiles.py)
+elif [[ $CONFIG == t3_cmv_profiles_infer ]]; then
+    TRAIN=(scripts/t3/infer_cmv_profiles.py)
 else
     TRAIN=(scripts/train_delta.py --dataset-config "$CONFIG")
 fi
@@ -66,9 +71,10 @@ fi
 #   sbatch -A <account> jobs/train.sub ddo_switch --eval-only --bf16
 #   sbatch -A <account> jobs/train.sub ddo_common --dataset-revision rq2 --init-from outputs/cmv_common --bf16
 #   sbatch -A <account> jobs/train.sub ddo_common --dataset-revision rq2 --eval-only outputs/cmv_common --tag by-cmv_common --bf16
+#   sbatch -A <account> jobs/train.sub cmv_common --dataset-revision rq2 --audience inferred --audience-revision t3 --bf16
 # Names starting with t3_ are not dataset configs of scripts/train_delta.py. A T3 training run with
 # another seed has -seed<N> too, as scripts/t3/train.py names it (outputs/t3_profiles-seed<N>/); the
-# inference script writes to one fixed folder, and no other suffix applies to a t3_ name.
+# two inference scripts write to one fixed folder each, and no other suffix applies to a t3_ name.
 #   sbatch -A <account> jobs/train.sub t3_profiles --seed 43 --bf16 --push
 RUN=$CONFIG
 SPLIT_SUFFIX=
@@ -107,7 +113,7 @@ for arg in "$@"; do
     if [[ $previous == --tag && $CONFIG != t3_* ]]; then
         TAG_SUFFIX=-$arg
     fi
-    if [[ $previous == --seed && $arg != 42 && $CONFIG != t3_profiles_infer ]]; then
+    if [[ $previous == --seed && $arg != 42 && $CONFIG != t3_*profiles_infer ]]; then
         SEED_SUFFIX=-seed$arg
     fi
     previous=$arg
