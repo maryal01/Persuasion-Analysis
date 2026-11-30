@@ -25,9 +25,17 @@ one text item are scored. The vocabulary and IDF weights come from the training 
 scored once per model, and both test metrics get a 95% interval from a bootstrap over users. The
 accuracy difference to `majority` gets one too, computed on the same resamples.
 
+--compare NAME=FILE[,FILE...] puts a trained model next to the class-weighted TF-IDF model on the same
+test users: the files are the predictions_test.parquet of scripts/t3/train.py, several files are seeds.
+Per label it reports the model's macro-F1 (the mean over its seeds), the difference to TF-IDF with a 95%
+interval on a bootstrap over users, and a paired permutation test that swaps the two models'
+predictions user by user.
+
 Usage (from the repository root; needs scikit-learn):
     python scripts/t3/baselines.py --smoke
     python scripts/t3/baselines.py --output outputs/t3_baselines.json
+    python scripts/t3/baselines.py --output outputs/t3_baselines_compare.json --compare \
+        "ModernBERT=outputs/t3_profiles/predictions_test.parquet,outputs/t3_profiles-seed43/predictions_test.parquet,outputs/t3_profiles-seed44/predictions_test.parquet"
 """
 import argparse
 import json
@@ -36,6 +44,7 @@ from collections import Counter, defaultdict
 from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
+import pyarrow.parquet as pq
 from datasets import ClassLabel, load_dataset
 from scipy.sparse import csr_matrix
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -53,6 +62,7 @@ TFIDF_MODELS = {
 METRIC_NAMES = {"accuracy": "accuracy", "macro_f1": "macro-F1"}
 SMOKE_ROWS = 20_000  # history rows read per split with --smoke
 SEED = 42
+REFERENCE = "tfidf, class-weighted"  # the model that --compare is set against
 
 Labels = Dict[str, Dict[str, np.ndarray]]  # split -> label column -> class index per user, -1 when unknown
 Interval = Tuple[float, float]
@@ -69,6 +79,10 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--no-titles", action="store_true", help="use only what the user wrote, without item titles")
     ap.add_argument("--min-df", type=int, default=5, help="drop words used by fewer training users (default: %(default)s)")
     ap.add_argument("--bootstrap", type=int, default=1000, help="bootstrap resamples of the test users, and random draws")
+    ap.add_argument("--compare", metavar="NAME=FILE[,FILE...]",
+                    help="predictions_test.parquet of a model trained by scripts/t3/train.py (several files separated "
+                         f"by commas are seeds): its macro-F1 next to '{REFERENCE}' on the same test users, with a paired test")
+    ap.add_argument("--permutations", type=int, default=2000, help="permutations of the paired test of --compare")
     ap.add_argument("--smoke", action="store_true", help=f"quick check on the first {SMOKE_ROWS} history rows per split")
     ap.add_argument("--output", help="write the results as JSON to this path")
     return ap.parse_args()
@@ -169,6 +183,44 @@ def bootstrap_by_user(y: np.ndarray, preds: Dict[str, np.ndarray], n_classes: in
                    for metric, values in by_metric.items()} for name, by_metric in draws.items()}
 
 
+def read_predictions(path: str, column: str, users: List[str], y: np.ndarray) -> np.ndarray:
+    """The class a trained model predicted for these users on one label (a file written by
+    scripts/t3/train.py). Every user must be in the file with the same true class."""
+    table = pq.read_table(path, columns=["user", column, f"{column}_pred"]).to_pydict()
+    row = {user: i for i, user in enumerate(table["user"])}
+    missing = sum(user not in row for user in users)
+    if missing:
+        raise SystemExit(f"{path}: {missing} of the {len(users)} test users with the label {column} are not in the file")
+    order = np.array([row[user] for user in users])
+    if (np.array(table[column])[order] != y).any():
+        raise SystemExit(f"{path}: the true classes of {column} differ from the dataset's")
+    return np.array(table[f"{column}_pred"])[order]
+
+
+def paired_comparison(y: np.ndarray, reference: np.ndarray, seeds: List[np.ndarray], n_classes: int,
+                      resamples: int, permutations: int) -> Dict[str, object]:
+    """Macro-F1 of a model (the mean over its seeds) minus that of the reference model on the same test
+    users: the difference, its 95% interval from a bootstrap over users, and a two-sided paired
+    permutation test. In a permutation the two models' predictions are swapped for a user with
+    probability 1/2, the same users for every seed."""
+    def difference(model: List[np.ndarray], other: np.ndarray, rows=slice(None)) -> float:
+        return float(np.mean([metrics(y[rows], pred[rows], n_classes)["macro_f1"] for pred in model])
+                     - metrics(y[rows], other[rows], n_classes)["macro_f1"])
+    per_seed = [metrics(y, pred, n_classes)["macro_f1"] for pred in seeds]
+    observed = difference(seeds, reference)
+    rng = np.random.default_rng(SEED)
+    draws = [difference(seeds, reference, rng.integers(0, len(y), len(y))) for _ in range(resamples)]
+    at_least_as_large = 0
+    for _ in range(permutations):
+        swap = rng.random(len(y)) < 0.5
+        swapped = float(np.mean([metrics(y, np.where(swap, reference, pred), n_classes)["macro_f1"]
+                                 - metrics(y, np.where(swap, pred, reference), n_classes)["macro_f1"] for pred in seeds]))
+        at_least_as_large += abs(swapped) >= abs(observed) - 1e-12
+    return {"macro_f1": float(np.mean(per_seed)), "macro_f1_per_seed": per_seed, "reference": REFERENCE,
+            "difference": observed, "difference_ci95": (float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))),
+            "permutation_p": (at_least_as_large + 1) / (permutations + 1)}
+
+
 def random_guess(y: np.ndarray, class_frequencies: np.ndarray, draws: int) -> Dict[str, object]:
     """Mean test metrics of predictions drawn at random with the given class frequencies, with the central
     95% of the draws as the interval."""
@@ -184,6 +236,10 @@ def random_guess(y: np.ndarray, class_frequencies: np.ndarray, draws: int) -> Di
 
 def main() -> None:
     args = parse_args()
+    compared_name, _, compared_files = (args.compare or "").partition("=")
+    compared_files = [path for path in compared_files.split(",") if path]
+    if args.compare and not (compared_name and compared_files):
+        raise SystemExit(f"--compare needs NAME=FILE[,FILE...], got {args.compare!r}")
     users, labels, class_names = load_users(args.dataset_repo, args.users_config, args.dataset_revision)
     wanted = {user for split in SPLITS for i, user in enumerate(users[split])
               if any(labels[split][name][i] >= 0 for name in class_names)}
@@ -250,6 +306,15 @@ def main() -> None:
             low, high = models[model]["ci95"]["accuracy_minus_majority"]
             print(f"    accuracy of {model} minus majority: "
                   f"{models[model]['accuracy'] - models['majority']['accuracy']:+.3f} ({low:+.3f} to {high:+.3f})")
+        if compared_files:
+            test_users = [users["test"][i] for i in kept["test"][rows["test"]]]
+            seeds = [read_predictions(path, name, test_users, y["test"]) for path in compared_files]
+            comparison = paired_comparison(y["test"], preds[REFERENCE], seeds, n_classes, args.bootstrap, args.permutations)
+            results[name]["comparison"] = {"model": compared_name, "files": compared_files, **comparison}
+            low, high = comparison["difference_ci95"]
+            print(f"    {compared_name}: macro-F1 {comparison['macro_f1']:.3f} ("
+                  + ", ".join(f"{value:.3f}" for value in comparison["macro_f1_per_seed"]) + f"); minus {REFERENCE}: "
+                  f"{comparison['difference']:+.3f} ({low:+.3f} to {high:+.3f}), permutation test p = {comparison['permutation_p']:.4f}")
 
     if args.output:
         os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
@@ -257,7 +322,8 @@ def main() -> None:
             json.dump({"dataset": {"repo": args.dataset_repo, "revision": args.dataset_revision,
                                    "users_config": args.users_config, "history_config": args.history_config},
                        "options": {"all_debates": args.all_debates, "titles": not args.no_titles, "min_df": args.min_df,
-                                   "smoke": args.smoke, "bootstrap_resamples": args.bootstrap, "C_grid": C_GRID},
+                                   "smoke": args.smoke, "bootstrap_resamples": args.bootstrap, "C_grid": C_GRID,
+                                   "permutations": args.permutations},
                        "history_rows": dict(counts), "word_features": int(x_all["train"].shape[1]),
                        "labels": results}, fh, indent=2)
         print(f"\nWrote {args.output}")

@@ -208,22 +208,30 @@ test users who reported that label.
 | mean of the six | | | **0.416** | 0.395 ± 0.004 |
 
 - **ModernBERT is above random on every label and not above the class-weighted TF-IDF baseline**
-  (`analysis/2026-11-16_t3-baselines/`, `analysis/2026-11-17_t3-modernbert/`). The two were not
-  compared in a paired test.
+  (`analysis/2026-11-16_t3-baselines/`, `analysis/2026-11-17_t3-modernbert/`). In a paired test on the
+  same test users it is below TF-IDF on three labels (political ideology group −0.048, p = 0.001;
+  personal liberties −0.033, p = 0.035; social issues −0.024, p = 0.037; not corrected for six tests)
+  and not distinguishable from it on the other three.
 - **Inferred profiles.** The seed-42 model wrote a profile for all 40,739 DDO users with text
   (config `ddo_profiles_inferred` on branch `t3` of the private dataset repo). On held-out users the
   predicted class equals the self-reported one in 31% to 49% of the cases, depending on the label
   (`analysis/2026-11-17_t3-inferred-profiles/`). Their use in T2 is in the block above.
 - Model: `nlp-final-project11/nlp-project-modernbert-t3_profiles` (private, seed 42); seeds 43 and 44
   are on Gilbreth scratch only. 4,096 tokens per user, one learning rate (2e-5), not tuned.
-- **Not done:** profiles for CMV posters.
+- **CMV posters.** The same model wrote a profile for the author of 5,887 of the 5,981 CMV posts of
+  the common format, from the post and the author's earlier CMV writing (config
+  `cmv_profiles_inferred` on branch `t3`). These cannot be scored, because nobody reports the labels
+  on CMV. They vary little: on three labels one class is predicted for 84% to 90% of the posts
+  (`analysis/2026-11-28_rq2-profiles/`).
 
 ## RQ2: transfer between CMV and DDO (`ddo_common`, `cmv_common`, `joint_common`)
 
 Both tasks in one format: the claim, the listener's position before, and the arguments for the other
-side, labelled persuaded or not (branch `rq2` of the private dataset repo). Text only: no audience
-profile is in the input. Three seeds per run; the full tables and paired tests are in
-`analysis/2026-11-20_rq2-transfer/`.
+side, labelled persuaded or not (branch `rq2` of the private dataset repo). Three seeds per run; the
+full tables and paired tests are in `analysis/2026-11-20_rq2-transfer/` (text only) and
+`analysis/2026-11-28_rq2-profiles/` (with the listener's inferred profile).
+
+Text only:
 
 | Trained on | DDO test AUROC (5,845 votes) | CMV test AUROC (1,074 pairs) | CMV pairwise accuracy |
 |---|---|---|---|
@@ -240,4 +248,22 @@ profile is in the input. Three seeds per run; the full tables and paired tests a
   training on both (p = 0.47).
 - The CMV split is that of `cmv` on Hub branch `main` (1,074 test pairs), not the split of the T1 run
   above (1,019 pairs on `t1-t2`), so 67.3% here and 66.1% there are not a paired comparison.
-- The models are in `outputs/` on Gilbreth scratch only (runs without `--push`).
+
+With the listener's profile as the T3 model inferred it (`--audience inferred`: a DDO voter's from
+`ddo_profiles_inferred`, a CMV poster's from `cmv_profiles_inferred`):
+
+| Trained on | DDO test AUROC | Change against text only | CMV test AUROC | Change against text only | CMV pairwise accuracy |
+|---|---|---|---|---|---|
+| DDO only | 0.729 ± 0.012 | +0.026 (p = 0.0005) | 0.551 ± 0.007 | −0.005 (p = 0.19) | 57.6% |
+| CMV only | 0.589 ± 0.008 | +0.003 (p = 0.54) | 0.648 ± 0.005 | −0.000 (p = 0.94) | 67.0% |
+| CMV first, then DDO | 0.736 ± 0.014 | +0.036 (p = 0.0005) | 0.577 ± 0.007 | +0.002 (p = 0.57) | 59.9% |
+| CMV and DDO together | 0.735 ± 0.007 | +0.035 (p = 0.0005) | 0.641 ± 0.008 | −0.008 (p = 0.013) | 66.4% |
+
+- **The profile adds to the text on DDO and changes nothing on CMV.** The two replies of a CMV pair
+  answer the same post and get the same profile line, so a profile can help there only through which
+  arguments work on which listener.
+- **The profile does not transfer,** and CMV data still does not clearly help on DDO: with profiles,
+  CMV first, then DDO is +0.007 above DDO only (p = 0.093) and training on both +0.005 (p = 0.27).
+- 61.4% of the DDO test votes use labels predicted for a user the T3 model was trained on, so on DDO
+  the inferred profile is close to the reported one for most votes.
+- The models of both sets of runs are in `outputs/` on Gilbreth scratch only (runs without `--push`).

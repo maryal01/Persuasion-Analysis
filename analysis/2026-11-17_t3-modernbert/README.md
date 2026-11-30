@@ -3,6 +3,9 @@
 **Status:** trained on Gilbreth with three seeds (42 on 2026-11-17; 43 and 44 finished on 2026-11-20).
 The model is above random guessing on every label, but not above the class-weighted TF-IDF baseline.
 The three seeds agree: macro-F1 averaged over the six labels is 0.395 ± 0.004, against 0.416 for TF-IDF.
+In a paired test on the same test users (2026-11-30) it is below TF-IDF on three labels (political
+ideology group −0.048, p = 0.001; personal liberties −0.033, p = 0.035; social issues −0.024,
+p = 0.037) and not distinguishable from it on the other three.
 
 ## Goal
 
@@ -47,6 +50,14 @@ arguments through. `--push` uploads the model to the private repo
 `nlp-final-project11/nlp-project-modernbert-t3_profiles`. A run with another seed than 42 is named
 `t3_profiles-seed<N>`: its own `outputs/` folder, markers and model repo. Seeds 43 and 44 were in the
 end run without `--push` (see Notes).
+
+The paired test against TF-IDF, on a laptop with the three `predictions_test.parquet` files copied from
+Gilbreth (about 10 minutes; it fits the TF-IDF models again):
+
+```bash
+python scripts/t3/baselines.py --output outputs/t3_baselines_compare.json --compare \
+    "ModernBERT=outputs/t3_profiles/predictions_test.parquet,outputs/t3_profiles-seed43/predictions_test.parquet,outputs/t3_profiles-seed44/predictions_test.parquet"
+```
 
 ## Results
 
@@ -122,14 +133,35 @@ Accuracy:
   lower on economy and 0.013 to 0.048 lower on the other four labels. Every seed is below TF-IDF on
   five labels; on religion one seed of three is above it.
 - **More seeds do not settle the comparison with TF-IDF.** The seeds differ by less (standard
-  deviation at most 0.012) than the interval of one run is wide (about ±0.03, from the test users). A
-  paired test of the two models on the same test users would settle it. It was not run: the
-  prediction files of seeds 43 and 44 are on Gilbreth.
+  deviation at most 0.012) than the interval of one run is wide (about ±0.03, from the test users).
+  The paired test below does.
 - **Accuracy is higher with seeds 43 and 44 on four labels** (by 0.015 to 0.041 on economy, social
   issues, personal liberties and foreign policy), and the reading stays. In every seed accuracy is
   below the majority class on economy and foreign policy, with intervals that exclude 0, and below
   the class-weighted TF-IDF model on every label. With an interval that excludes 0 it is above the
   majority class on social issues in two seeds and on religion in one.
+
+### Paired test against TF-IDF
+
+Macro-F1 of ModernBERT (the mean over its three seeds) minus that of the class-weighted TF-IDF model, on
+the same test users. The interval is from a bootstrap over users (1,000 resamples); the permutation
+test swaps the two models' predictions user by user (2,000 permutations, the same swap for every seed).
+
+| Label | Test users | TF-IDF, class-weighted | ModernBERT, three seeds | Difference | 95% interval | p |
+|---|---|---|---|---|---|---|
+| economy | 1,164 | 0.418 | 0.413 | −0.005 | −0.035 to +0.022 | 0.74 |
+| social_issues | 1,427 | 0.462 | 0.439 | −0.024 | −0.046 to −0.003 | 0.037 |
+| personal_liberties | 1,271 | 0.450 | 0.416 | −0.033 | −0.064 to −0.005 | 0.035 |
+| foreign_policy | 991 | 0.424 | 0.411 | −0.012 | −0.042 to +0.019 | 0.45 |
+| religion | 1,374 | 0.395 | 0.395 | −0.001 | −0.026 to +0.022 | 0.96 |
+| political_ideology_group | 1,122 | 0.345 | 0.297 | −0.048 | −0.078 to −0.019 | 0.001 |
+
+- **ModernBERT is below TF-IDF on three labels and level with it on three.** It is never above.
+- **Six tests, not corrected.** With a Bonferroni correction for six tests (p below 0.0083) only the
+  political ideology group stays.
+- **Checked:** the TF-IDF numbers of this run equal those of `analysis/2026-11-16_t3-baselines/`, and
+  the ModernBERT numbers per seed equal the table above. On made-up predictions the test gives p = 1
+  for two identical models and a small p for a clearly weaker one.
 
 ## Notes
 
