@@ -123,9 +123,9 @@ Config of the OP's history (Manish, Hub `main`, commit 511ad194): 8,446 / 999 / 
 | Logistic regression: date + count | 0.705 |
 | Logistic regression: post + date + count | 0.712 |
 | ModernBERT: post | 0.642 ± 0.006 |
-| ModernBERT: post + counts line | 0.704 ± 0.008 |
-| ModernBERT: post + counts as separate numbers | 0.705 ± 0.003 |
-| ModernBERT: post + counts and date as separate numbers | **0.718 ± 0.005** |
+| ModernBERT: post + counts line | **0.704 ± 0.008** |
+| ModernBERT: post + counts as separate numbers | **0.705 ± 0.003** |
+| ModernBERT: post + counts and date as separate numbers (the date is a control: it describes the year, not the OP) | 0.718 ± 0.005 |
 | ModernBERT: post + counts line + titles + earlier exchanges | 0.692 ± 0.009 |
 | ModernBERT: post + counts line + earlier posts and replies (`cmv_thread_own_history`) | 0.678 ± 0.010 |
 

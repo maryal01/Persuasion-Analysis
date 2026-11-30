@@ -97,9 +97,9 @@ Inputs: date = year of the post; count = log(1+N), log(1+K), log(1+J); post = TF
 | mode | test AUROC | per seed |
 |---|---|---|
 | `post` | 0.642 ± 0.006 | 0.648, 0.634, 0.644 |
-| `post_count` (counts line) | 0.704 ± 0.008 | 0.700, 0.697, 0.714 |
-| `post_counts` (numbers as features) | 0.705 ± 0.003 | 0.708, 0.706, 0.700 |
-| **`post_counts_date`** (numbers and date as features) | **0.718 ± 0.005** | 0.722, 0.711, 0.722 |
+| **`post_count`** (counts line) | **0.704 ± 0.008** | 0.700, 0.697, 0.714 |
+| **`post_counts`** (numbers as features) | **0.705 ± 0.003** | 0.708, 0.706, 0.700 |
+| `post_counts_date` (numbers and date as features; the date is a control, not a description of the OP) | 0.718 ± 0.005 | 0.722, 0.711, 0.722 |
 | `post_curated` (counts line, titles, exchanges) | 0.692 ± 0.009 | 0.689, 0.704, 0.683 |
 | `post_history_counts` (counts line, earlier posts and replies) | 0.678 ± 0.010 | 0.683, 0.663, 0.687 |
 
@@ -113,6 +113,7 @@ Inputs: date = year of the post; count = log(1+N), log(1+K), log(1+J); post = TF
 | `post_history_counts` − `post_count` | −0.026 [−0.049, −0.002] | 0.032 |
 | `post_history_counts` − `post` | +0.036 [+0.003, +0.069] | 0.032 |
 
+- **The headline numbers are the ones without the date (0.704 and 0.705).** The posting date says nothing about the OP: it stands for how the delta rate drifts over the years, so it is reported as a control. The count is built from what the OP did before, which is the listener description the project is about.
 - **The count is the signal.** One number from the OP's earlier awards adds 0.06 AUROC to the post text, in the logistic regression and in ModernBERT, and the posting date adds a little to the count (+0.014 in ModernBERT; 0.686 to 0.705 in the logistic regression, not paired).
 - **How the number is given does not matter:** a sentence in the text and separate numbers joined to the text vector give the same AUROC (+0.001).
 - **The earlier exchanges, the titles and the earlier posts do not add to the count.** With them ModernBERT is not better (−0.011, p = 0.35) or a little worse (−0.026, p = 0.032) than with the count alone. This is the answer for "which comments the OP awarded a delta in" given as text; a more structured input (only the exchanges with an award) was not tried.
