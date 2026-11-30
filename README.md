@@ -53,7 +53,10 @@ push, so the shared `main` branch is left alone. Pass `--revision main` to publi
 # train on a config, save model locally
 python scripts/train_delta.py --dataset-config cmv
 
-# train and push to the private repo nlp-final-project11/nlp-project-modernbert-<config>
+# train and upload the final model once, to branch <run> of the shared public repo
+# nlp-final-project11/nlp-project-modernbert (<run> as the output folder, e.g. ddo_switch); a later run
+# starts from it with --init-model nlp-final-project11/nlp-project-modernbert@<run>. Models pushed before
+# this change are in their own private repos, nlp-final-project11/nlp-project-modernbert-<run>.
 python scripts/train_delta.py --dataset-config ddo_switch --push
 
 # fast end-to-end pipeline check
@@ -64,7 +67,7 @@ python scripts/train_delta.py --dataset-config cmv_thread --truncation-side left
 
 # T1 with vote pairs as extra training: train on cmv_vote_pairs, then fine-tune that model on cmv
 python scripts/train_delta.py --dataset-config cmv_vote_pairs --bf16 --early-stopping 5 --push
-python scripts/train_delta.py --dataset-config cmv --bf16 --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs
+python scripts/train_delta.py --dataset-config cmv --bf16 --init-model nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs
 
 # pairwise: every vote pair at every depth of a thread plus delta-vs-well-voted pairs, then cmv, both
 # trained on comparisons; compare with the plain pairwise cmv run (outputs/cmv-pairwise)
@@ -72,6 +75,7 @@ python scripts/train_delta.py --dataset-config cmv_vote_pairs_all --pairwise --b
 python scripts/train_delta.py --dataset-config cmv --pairwise --bf16 --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise
 python scripts/train_delta.py --dataset-config cmv --pairwise --bf16
 ```
+(The cmv_vote_pairs_all-pairwise model was pushed before the shared repo, so it is still its own repo.)
 
 `--pairwise` trains on comparisons instead of single rows, as reward models are trained: each step
 scores both replies of a pair (`pair_id`) with the same network, and the loss,

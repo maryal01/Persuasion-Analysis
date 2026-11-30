@@ -17,7 +17,7 @@ Research questions: (1) can we predict whether a listener changes their mind, gi
 | T4 DDO vote prediction | reproduce Durmus & Cardie's "more convincing" vote prediction | not started |
 | T5 CMV malleability | from the OP's post and history, predict whether they award any delta | not started; Webis-CMV-20 has no raw history text and the history is far longer than 8,192 tokens |
 
-Training runs on Purdue RCAC Gilbreth (`train.sub`). Hugging Face org `nlp-final-project11` holds the datasets (`persuasion-datasets`, branch `t1-t2`) and private models (`nlp-project-modernbert-<config>`).
+Training runs on Purdue RCAC Gilbreth (`train.sub`). Hugging Face org `nlp-final-project11` holds the datasets (`persuasion-datasets`, branch `t1-t2`) and models: since the vote experiments, one branch per run of the public repo `nlp-project-modernbert` (`--push` uploads the final model once; load as `nlp-project-modernbert@<run>`); earlier runs are private repos `nlp-project-modernbert-<run>`.
 
 ## Where to look first
 

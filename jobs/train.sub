@@ -22,8 +22,9 @@
 # outputs/<run>/FAILED, and resubmit. To start a run over, delete outputs/<run>/. <run> is the
 # config name, or <config>-from-<model> for a run started from another model:
 #   sbatch -A <account> jobs/train.sub cmv_vote_pairs --bf16 --push
-#   sbatch -A <account> jobs/train.sub cmv --bf16 --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs
-#   (outputs/cmv-from-cmv_vote_pairs/)
+#   sbatch -A <account> jobs/train.sub cmv --bf16 --init-model nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs
+#   (outputs/cmv-from-cmv_vote_pairs/; --push uploads the final model once, to branch <run> of the
+#   shared public repo nlp-final-project11/nlp-project-modernbert, loaded as <repo>@<run>)
 #SBATCH --job-name=persuasion
 #SBATCH --partition=a100-80gb
 #SBATCH --qos=standby

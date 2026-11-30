@@ -9,6 +9,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from datasets import Dataset, DatasetDict, load_dataset
+from huggingface_hub import HfApi
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
@@ -21,7 +22,7 @@ from transformers import (
 
 DATASET_REPO = "nlp-final-project11/persuasion-datasets"
 MODEL_NAME = "answerdotai/ModernBERT-base" 
-MODEL_REPO = "nlp-final-project11/nlp-project-modernbert"  # pushed to {MODEL_REPO}-{run_name}
+MODEL_REPO = "nlp-final-project11/nlp-project-modernbert"  # --push: the final model goes to branch <run> of this (public) repo
 MAX_LENGTH = 8192  # the most ModernBERT reads
 EFFECTIVE_BATCH = 32  # rows (pairs with --pairwise) per optimizer step over all GPUs; gradient accumulation makes up the rest
 BATCH_SIZE = 4  # default rows (pairs) per GPU per forward pass (--batch-size), sized for an 80 GB A100 at 8,192 tokens
@@ -48,7 +49,10 @@ def parse_args():
     ap.add_argument("--truncation-side", choices=("right", "left"), default="right",
                     help="which end of an over-long text is cut; left keeps the end of the reply, "
                          "i.e. the latest comments of a cmv_thread discussion (default: %(default)s)")
-    ap.add_argument("--push", action="store_true", help=f"push the model to a private repo, {MODEL_REPO}-<run> (<config>, or <config>-from-<model>)")
+    ap.add_argument("--push", action="store_true",
+                    help=f"upload the final model once, when training ends, to branch <run> of the shared public repo "
+                         f"{MODEL_REPO} (<run> as the output folder: <config>, or <config>-from-<model>); load it "
+                         f"with --init-model {MODEL_REPO}@<run>. Public repos do not count toward the org's private storage")
     ap.add_argument("--smoke", action="store_true", help="tiny/fast pipeline check")
     ap.add_argument("--bf16", action="store_true", help="train with bf16 mixed precision (default: fp32, as the T1 baseline)")
     ap.add_argument("--freeze", action="store_true", help="freeze the encoder, train only the classifier head (cheap, lower accuracy)")
@@ -70,8 +74,9 @@ def parse_args():
     ap.add_argument("--gradient-checkpointing", action="store_true",
                     help="recompute activations in the backward pass: less GPU memory, about 30%% slower")
     ap.add_argument("--init-model", default=None,
-                    help="start from this fine-tuned model (Hub repo or local folder) instead of ModernBERT-base, "
-                         "e.g. nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs; the run is named "
+                    help="start from this fine-tuned model instead of ModernBERT-base: a local folder (outputs/<run>), "
+                         "a Hub repo, or a branch of one as <repo>@<branch>, e.g. "
+                         f"{MODEL_REPO}@cmv_vote_pairs_length_matched-pairwise-rev0de2ac2 (what --push writes); the run is named "
                          "<config>-from-<model> for its output folder and Hub repo")
     ap.add_argument("--print-output-dir", action="store_true",
                     help="print the run's output folder and exit (jobs/train.sub keeps its DONE/FAILED markers there)")
@@ -88,8 +93,16 @@ def run_name(args):
         name += f"-seed{args.seed}"
     if not args.init_model:
         return name
-    model = os.path.basename(args.init_model.rstrip("/")).removeprefix(MODEL_REPO.split("/")[1] + "-")
+    repo, branch = split_model_ref(args.init_model)
+    model = branch or os.path.basename(repo.rstrip("/")).removeprefix(MODEL_REPO.split("/")[1] + "-")
     return f"{name}-from-{model}"
+
+def split_model_ref(ref):
+    """'<repo>@<branch>' -> (repo, branch); a local folder or plain repo -> (ref, None)."""
+    if "@" in ref and not os.path.exists(ref):
+        repo, branch = ref.rsplit("@", 1)
+        return repo, branch
+    return ref, None
 
 def binary_auroc(scores, labels):
     """Chance a random positive outscores a random negative (ties count half); nan if a class is absent."""
@@ -275,8 +288,9 @@ def main():
     # With --init-model the encoder and, when the label count matches, the classifier head carry over; the
     # head's class 1 then keeps its meaning (cmv_vote_pairs "higher" -> cmv "delta"). Otherwise the head is new.
     set_seed(args.seed)  # before the model is built, so the seed also sets a new head's initial weights
+    init_repo, init_branch = split_model_ref(args.init_model) if args.init_model else (MODEL_NAME, None)
     model = AutoModelForSequenceClassification.from_pretrained(
-        args.init_model or MODEL_NAME, num_labels=len(label_names),
+        init_repo, revision=init_branch, num_labels=len(label_names),
         id2label=dict(enumerate(label_names)),
         label2id={n: i for i, n in enumerate(label_names)},
         ignore_mismatched_sizes=bool(args.init_model),
@@ -297,7 +311,6 @@ def main():
     print(f"[PRECISION] {'bf16 mixed precision' if use_bf16 else 'fp32'}")
     # smoke runs get their own dir so a real run never resumes from a smoke checkpoint
     outputdir = f"outputs/{run_name(args)}" + ("-smoke" if args.smoke else "")
-    model_repo = f"{MODEL_REPO}-{run_name(args)}"
     targs = TrainingArguments(
         output_dir=outputdir,
         per_device_train_batch_size=batch_size,
@@ -321,11 +334,8 @@ def main():
         remove_unused_columns=not args.pairwise,
         gradient_checkpointing=args.gradient_checkpointing,
         report_to="none",
-        push_to_hub=args.push and not args.smoke and not args.eval_only,
-        hub_model_id=model_repo,
-        hub_private_repo=True,  # only applies when the repo is created; change visibility on the Hub
-        # no hub_token: it would be pickled into every checkpoint's training_args.bin and pushed
-        # with the model; the Hub client reads HF_TOKEN from the environment instead
+        # no Trainer push: it uploads the weights at every checkpoint, and each upload stays in the repo's
+        # history (the org's private storage filled up that way); --push uploads the final model once below
     )
 
     common = dict(
@@ -377,13 +387,19 @@ def main():
 
     if args.eval_only:
         return
-    if args.push and not args.smoke:
-        trainer.push_to_hub()
-        print(f"\nPushed model -> https://huggingface.co/{model_repo} (private)")
-    elif not args.smoke:
+    if not args.smoke:
         trainer.save_model(outputdir)
         tok.save_pretrained(outputdir)
-        print(f"\nSaved model locally -> {outputdir}/  (add --push to upload)")
+        print(f"\nSaved model locally -> {outputdir}/" + ("" if args.push else "  (add --push to upload)"))
+    if args.push and not args.smoke and trainer.is_world_process_zero():
+        # one commit with the final model (and scores, with --save-scores) on branch <run>; no checkpoints
+        api, branch = HfApi(token=HF_TOKEN), run_name(args)
+        api.create_branch(MODEL_REPO, branch=branch, exist_ok=True)
+        api.upload_folder(folder_path=outputdir, repo_id=MODEL_REPO, revision=branch,
+                          ignore_patterns=["checkpoint-*", "checkpoint-*/**", "DONE", "FAILED", "runs/**"],
+                          commit_message=f"{branch}: final model")
+        print(f"\nPushed model -> https://huggingface.co/{MODEL_REPO}/tree/{branch} "
+              f"(load with --init-model {MODEL_REPO}@{branch})")
     # The final (best) model is now in outputdir itself, and on the Hub with --push; the checkpoints
     # were only for resuming, so free their space (one GPU process deletes them)
     if not args.smoke and trainer.is_world_process_zero():
