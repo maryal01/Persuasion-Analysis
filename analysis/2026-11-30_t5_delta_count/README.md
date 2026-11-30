@@ -1,6 +1,6 @@
 # T5: how much does the number of deltas an OP awarded before the post tell?
 
-**Status:** done (30 November 2026): timing check, logistic regression and ModernBERT with three seeds. Open: the posts of OPs without earlier posts are not in this config, and no run is paired with the logistic regressions (their scores are not saved).
+**Status:** done (30 November 2026): timing check, logistic regression and ModernBERT with three seeds, including a structured history (each earlier post with its delta label, and its arguments). Open: the posts of OPs without earlier posts are not in this config, and no run is paired with the logistic regressions (their scores are not saved).
 
 ## Goal
 The Hub config `cmv_thread_own_history_curated` (Manish, Hub `main`, commit 511ad194) starts the history of each post with one line,
@@ -16,6 +16,7 @@ The earlier history runs (`analysis/2026-11-23_t5_thread_history`) gave the hist
 | `compare_counts.py` | recomputes the counts "before the post" from those times and compares them with the header numbers; AUROC of single numbers, no model |
 | `scripts/t5/delta_count_baselines.py` | logistic regression on the three numbers, the date and the TF-IDF of the post, with paired bootstrap differences over OPs |
 | `scripts/t5/train.py` modes `post_count`, `post_curated`, `post_counts`, `post_counts_date`, `post_history_counts` | ModernBERT with the numbers as a sentence, with the OP's exchanges, as separate numbers (late fusion, with and without the date), and with the earlier posts and replies of `cmv_thread_own_history` |
+| `scripts/t5/build_structured_history.py` | builds the `structured_history` input from `threads.jsonl` for the rows of the curated config (parquet); the label of an earlier post counts only awards made before the target post |
 | `seed_paired_test.py` | per mode the test AUROC over seeds 0, 1, 2 and the difference between two modes (mean over the seeds, same test posts, bootstrap over OPs) |
 
 Inputs of the ModernBERT modes (all cut at 2,048 tokens, the counts line comes right after the post and is never cut):
@@ -28,6 +29,8 @@ Inputs of the ModernBERT modes (all cut at 2,048 tokens, the counts line comes r
 | `post_counts` | curated | the post; log(1+N), log(1+K), log(1+J) through the feature network of `post_liwc`, joined to the text vector |
 | `post_counts_date` | curated | the same and the year of the post |
 | `post_history_counts` | `cmv_thread_own_history` | the post, the counts line (read from the curated config by post id), the earlier posts and the OP's replies in own threads |
+| `post_structured_titles` | local `structured_history` | the post, the counts line, and for each of the OP's last five earlier posts its title and "Delta awarded: Yes/No" (only awards made before the post) |
+| `post_structured` | local `structured_history` | the same and, under each earlier post, up to two arguments that received a delta ("delta received: 1") and the two best-scored top-level comments that did not ("0") |
 
 ## Run
 ```bash
@@ -43,6 +46,11 @@ python scripts/t5/delta_count_baselines.py --output-dir <out>/delta_count
 python scripts/t5/train.py --config cmv_thread_own_history_curated --mode post_count --seed 0 --max-length 2048 --bf16 --group-by-length --output-dir <out>/t5_curated
 #   modes: post, post_count, post_curated, post_counts, post_counts_date   (seeds 0, 1, 2)
 python scripts/t5/train.py --config cmv_thread_own_history --mode post_history_counts --seed 0 --max-length 2048 --bf16 --group-by-length --output-dir <out>/t5_own_history
+
+# the structured history (one core, about 2 minutes), then ModernBERT with it
+python -I scripts/t5/build_structured_history.py --threads <cmv_dir>/threads.jsonl.bz2 --curated-dir <dir with train/validation/test.parquet of the curated config> --output-dir <out>/structured_history
+python scripts/t5/train.py --config structured_history --local-data <out>/structured_history --mode post_structured_titles --seed 0 --max-length 2048 --bf16 --group-by-length --output-dir <out>/t5_structured
+#   modes: post_structured_titles, post_structured   (seeds 0, 1, 2)
 
 # paired comparison: score the best checkpoints once (analysis/2026-11-23_t5_thread_history/paired_test.py), then
 python analysis/2026-11-23_t5_thread_history/paired_test.py --runs-dir <out>/t5_curated --reference result_cmv_thread_own_history_curated_post_len2048_seed0_grouped.json
@@ -102,6 +110,8 @@ Inputs: date = year of the post; count = log(1+N), log(1+K), log(1+J); post = TF
 | `post_counts_date` (numbers and date as features; the date is a control, not a description of the OP) | 0.718 ± 0.005 | 0.722, 0.711, 0.722 |
 | `post_curated` (counts line, titles, exchanges) | 0.692 ± 0.009 | 0.689, 0.704, 0.683 |
 | `post_history_counts` (counts line, earlier posts and replies) | 0.678 ± 0.010 | 0.683, 0.663, 0.687 |
+| `post_structured_titles` (counts line, earlier post titles with "Delta awarded: Yes/No") | 0.700 ± 0.005 | 0.706, 0.701, 0.694 |
+| `post_structured` (and the arguments with "delta received: 1/0") | 0.688 ± 0.005 | 0.687, 0.683, 0.694 |
 
 | difference (mean over the seeds) | AUROC | p |
 |---|---|---|
@@ -112,10 +122,14 @@ Inputs: date = year of the post; count = log(1+N), log(1+K), log(1+J); post = TF
 | `post_curated` − `post_count` | −0.011 [−0.034, +0.012] | 0.35 |
 | `post_history_counts` − `post_count` | −0.026 [−0.049, −0.002] | 0.032 |
 | `post_history_counts` − `post` | +0.036 [+0.003, +0.069] | 0.032 |
+| `post_structured_titles` − `post_count` | −0.003 [−0.020, +0.013] | 0.72 |
+| `post_structured` − `post_structured_titles` | −0.012 [−0.027, +0.002] | 0.083 |
+| `post_structured` − `post_count` | −0.016 [−0.036, +0.005] | 0.14 |
 
 - **The headline numbers are the ones without the date (0.704 and 0.705).** The posting date says nothing about the OP: it stands for how the delta rate drifts over the years, so it is reported as a control. The count is built from what the OP did before, which is the listener description the project is about.
 - **The count is the signal.** One number from the OP's earlier awards adds 0.06 AUROC to the post text, in the logistic regression and in ModernBERT, and the posting date adds a little to the count (+0.014 in ModernBERT; 0.686 to 0.705 in the logistic regression, not paired).
 - **How the number is given does not matter:** a sentence in the text and separate numbers joined to the text vector give the same AUROC (+0.001).
+- **A structured history does not add to the count either.** Each earlier post with its own label ("Delta awarded: Yes/No") gives 0.700, level with the count alone (−0.003, p = 0.72), and adding under each post the arguments that did and did not receive a delta gives 0.688 (−0.012 against the titles, p = 0.083). The model is not helped by learning on which topics and arguments this OP changed their mind; it learns from the count and loses a little to the extra text. Only 8,446 training posts, and the arguments without a delta are the best-scored top-level comments, not arguments the OP weighed, so this is not a test of the idea with better data.
 - **The earlier exchanges, the titles and the earlier posts do not add to the count.** With them ModernBERT is not better (−0.011, p = 0.35) or a little worse (−0.026, p = 0.032) than with the count alone. This is the answer for "which comments the OP awarded a delta in" given as text; a more structured input (only the exchanges with an award) was not tried.
 - **The text of the post adds nothing to the count and the date in the logistic regression (+0.007, p = 0.23),** and ModernBERT with the numbers and the date (0.718) is level with the logistic regression on post, date and count (0.712); the two are not paired.
 - **Earlier history runs** (`analysis/2026-11-23_t5_thread_history`, history as text, no count): ModernBERT 0.633 → 0.657 on `cmv_thread_history` (another test set); not comparable with these numbers. The count is a stronger signal than the history text.

@@ -36,7 +36,8 @@ def run_args(result: dict) -> argparse.Namespace:
     return argparse.Namespace(config=result["config"], mode=result["mode"], hub_revision=result["hub"]["commit"], smoke=False,
                               max_length=result["max_length"], batch_size=4, grad_accum=1, group_by_length=True, seed=result["seed"],
                               lr=result["lr"], head_lr=result["head_lr"], epochs=1, output_dir=Path("/nonexistent"),
-                              history_pooling=pooling, history_items=items, item_length=item_length)
+                              history_pooling=pooling, history_items=items, item_length=item_length,
+                              local_data=Path(result["local_data"]) if result.get("local_data") else None)
 
 
 def score(result: dict, device: torch.device) -> Dict[str, np.ndarray]:

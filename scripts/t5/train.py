@@ -15,6 +15,9 @@ Modes:
                   go through the small network of post_liwc and are joined to the text vector (late fusion); only the curated config
     post_counts_date  the same with the year of the post as a fourth number; only the curated config
     post_history_counts  the post, the counts line and the history items of cmv_thread_own_history; only that config
+    post_structured_titles  the post, the counts line, and for each of the OP's last five earlier posts its title and "Delta awarded: Yes/No" (only
+                  awards made before the post); needs --config structured_history and --local-data (scripts/t5/build_structured_history.py)
+    post_structured  the same and, under each earlier post, the arguments that received a delta ("delta received: 1") and top comments that did not ("0")
     post_history_chunks  the post and each of the newest --history-items history items are encoded apart by the same ModernBERT
                   (an item cut at --item-length tokens); the item vectors are pooled (--history-pooling mean or attention, a learned
                   weight per item) and joined with the post vector; a post without history gets a learned "no history" vector
@@ -47,8 +50,8 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from transformers import AutoModel, AutoTokenizer
 
-from t5_common import (CURATED_CONFIG, HISTORY_CONFIGS, HUB_CONFIG, HUB_REVISION, Split, T5Data, bootstrap_by_author, fit_scaler, load_history_data,
-                       load_t5_data, metrics)
+from t5_common import (CURATED_CONFIG, HISTORY_CONFIGS, HUB_CONFIG, LOCAL_CONFIG, HUB_REVISION, Split, T5Data, bootstrap_by_author, fit_scaler, load_history_data,
+                       load_structured_history, load_t5_data, metrics)
 
 MODEL_NAME = "answerdotai/ModernBERT-base"
 FEATURE_MODES = ("post_liwc", "post_counts", "post_counts_date")  # modes whose numbers go through the feature network
@@ -108,7 +111,9 @@ class MalleabilityModel(nn.Module):
 
 def prepare_data(args: argparse.Namespace) -> T5Data:
     """The Hub data (author features standardized with training statistics); in smoke mode only 16 posts per split."""
-    if args.config in (*HISTORY_CONFIGS, CURATED_CONFIG):
+    if args.config == LOCAL_CONFIG:
+        data = load_structured_history(args.local_data, args.mode == "post_structured")
+    elif args.config in (*HISTORY_CONFIGS, CURATED_CONFIG):
         history_format = {"post": "none", "post_history": "text", "post_history_chunks": "items", "post_count": "count",
                           "post_curated": "curated", "post_counts": "fusion", "post_counts_date": "fusion_date",
                           "post_history_counts": "history_counts"}[args.mode]
@@ -328,7 +333,7 @@ class Trainer:
         """Load the best epoch and score the test split."""
         self.model.load_state_dict(torch.load(self.best_path, map_location=self.device))
         scores, labels = self.predict("test")
-        result = {"config": self.args.config, "mode": self.args.mode, "hub": {"revision": self.args.hub_revision, "commit": self.data.hub_commit}, "seed": self.args.seed,
+        result = {"config": self.args.config, "mode": self.args.mode, "local_data": str(self.args.local_data) if self.args.local_data else None, "hub": {"revision": self.args.hub_revision, "commit": self.data.hub_commit}, "seed": self.args.seed,
                   "bf16": self.bf16, "group_by_length": self.args.group_by_length,
                   "history_input": [self.args.history_pooling, self.args.history_items, self.args.item_length], "max_length": self.args.max_length, "lr": self.args.lr, "head_lr": self.args.head_lr,
                   "n": {"train": len(self.data.train), "validation": len(self.data.validation), "test": len(self.data.test)},
@@ -340,12 +345,14 @@ class Trainer:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--config", choices=[HUB_CONFIG, *HISTORY_CONFIGS, CURATED_CONFIG], default=HUB_CONFIG, help="Hub config (default: %(default)s)")
+    parser.add_argument("--config", choices=[HUB_CONFIG, *HISTORY_CONFIGS, CURATED_CONFIG, LOCAL_CONFIG], default=HUB_CONFIG, help="Hub config (default: %(default)s)")
     parser.add_argument("--mode", choices=["post", "post_liwc", "post_history", "post_history_chunks", "post_count", "post_curated",
-                                                    "post_counts", "post_counts_date", "post_history_counts"], required=True)
+                                                    "post_counts", "post_counts_date", "post_history_counts",
+                                                    "post_structured_titles", "post_structured"], required=True)
     parser.add_argument("--history-pooling", choices=["mean", "attention"], default="mean", help="post_history_chunks: how the item vectors are pooled")
     parser.add_argument("--history-items", type=int, default=32, help="post_history_chunks: newest history items used per post")
     parser.add_argument("--item-length", type=int, default=256, help="post_history_chunks: tokens per history item")
+    parser.add_argument("--local-data", type=Path, default=None, help="structured_history: the folder written by build_structured_history.py")
     parser.add_argument("--hub-revision", default=HUB_REVISION, help="branch or commit of the Hub dataset (default: %(default)s)")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/t5"))
     parser.add_argument("--max-length", type=int, default=2048)
@@ -369,6 +376,10 @@ def parse_args() -> argparse.Namespace:
         parser.error(f"post_history needs one of {HISTORY_CONFIGS}")
     if args.mode in ("post_count", "post_curated", "post_counts", "post_counts_date") and args.config != CURATED_CONFIG:
         parser.error(f"{args.mode} needs --config {CURATED_CONFIG}")
+    if (args.mode in ("post_structured_titles", "post_structured")) != (args.config == LOCAL_CONFIG):
+        parser.error(f"post_structured_titles and post_structured go with --config {LOCAL_CONFIG}, and the other way round")
+    if args.config == LOCAL_CONFIG and args.local_data is None:
+        parser.error("--config structured_history needs --local-data")
     if args.mode == "post_history_counts" and args.config != "cmv_thread_own_history":
         parser.error("post_history_counts needs --config cmv_thread_own_history")
     if args.smoke:

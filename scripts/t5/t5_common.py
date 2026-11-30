@@ -9,6 +9,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from datasets import Dataset, load_dataset
+import pyarrow.parquet as pq
 from huggingface_hub import HfApi, hf_hub_download
 from sklearn.metrics import accuracy_score, average_precision_score, balanced_accuracy_score, f1_score, roc_auc_score
 
@@ -188,6 +189,24 @@ def curated_numbers(table: Dataset, with_date: bool) -> np.ndarray:
         dates = [datetime.datetime.fromtimestamp(t, datetime.timezone.utc) for t in table["created_utc"]]
         columns.append(np.array([d.year + d.timetuple().tm_yday / 366 for d in dates]).reshape(-1, 1))
     return np.hstack(columns)
+
+
+# The structured history is built locally by build_structured_history.py (not on the Hub): per earlier post of the OP its title, whether the OP
+# awarded a delta there before the target post and, in `post_structured`, the arguments that did and did not receive one.
+
+LOCAL_CONFIG = "structured_history"
+
+
+def load_structured_history(directory: Path, with_arguments: bool) -> T5Data:
+    """The three parquet files of build_structured_history.py as the cleaned post, the counts line and the structured blocks."""
+    splits = []
+    for name in SPLIT_NAMES:
+        table = pq.read_table(directory / f"{name}.parquet").to_pydict()
+        blocks = table["blocks_full" if with_arguments else "blocks_titles"]
+        texts = [clean_text(post) + "\n\n[HISTORY]\n\n" + counts + "\n\n" + block for post, counts, block in zip(table["post"], table["counts"], blocks)]
+        splits.append(Split(authors=table["author"], created_utc=np.array(table["created_utc"]), texts=texts, features=np.zeros((len(texts), 0)),
+                            labels=np.array(table["label"]), history_items=None))
+    return T5Data(*splits, feature_names=[], hub_commit=f"local:{directory}")
 
 
 def history_to_split(table: Dataset, history_format: str) -> Split:

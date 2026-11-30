@@ -20,8 +20,10 @@ from sklearn.metrics import roc_auc_score
 
 # (first mode, second mode): first minus second is reported
 COMPARISONS = (("post_count", "post"), ("post_curated", "post_count"), ("post_counts", "post"), ("post_counts", "post_count"),
-               ("post_counts_date", "post_counts"), ("post_history_counts", "post_count"), ("post_history_counts", "post"))
-RUN_NAME = re.compile(r"test_scores_(?P<config>cmv_thread_[a-z_]*?)_(?P<mode>post[a-z_]*?)_len\d+_seed(?P<seed>\d+)_grouped\.npz")
+               ("post_counts_date", "post_counts"), ("post_history_counts", "post_count"), ("post_history_counts", "post"),
+               ("post_structured_titles", "post_count"), ("post_structured", "post_structured_titles"), ("post_structured", "post_count"),
+               ("post_structured_titles", "post"))
+RUN_NAME = re.compile(r"test_scores_(?P<config>cmv_thread_[a-z_]*?|structured_history)_(?P<mode>post[a-z_]*?)_len\d+_seed(?P<seed>\d+)_grouped\.npz")
 
 
 def load_runs(runs_dirs: List[Path]) -> Dict[str, Dict[int, Dict[str, np.ndarray]]]:
