@@ -34,11 +34,13 @@ _EDIT_PARAGRAPH = re.compile(r"(?im)" + _EDIT_MARKER + r"(?s:.*?)(?:\n\s*\n|\Z)"
 _DELTA_SYMBOL = re.compile(r"[∆Δ]|&amp;#8710;|!delta", re.IGNORECASE)
 
 
-def clean_text(text: str) -> str:
-    """The post text without the moderator footnote, the OP's later edit/update paragraphs and delta symbols."""
+def clean_text(text: str, keep_delta_symbols: bool = False) -> str:
+    """The post text without the moderator footnote, the OP's later edit/update paragraphs and delta symbols. The OP's earlier
+    exchanges in a `curated` history keep their delta symbols (keep_delta_symbols): they show what the OP awarded before the post."""
     text = _FOOTNOTE.sub("", text)
     text = _EDIT_PARAGRAPH.sub("\n\n", text)  # keep a paragraph break where a paragraph was removed
-    text = _DELTA_SYMBOL.sub(" ", text)
+    if not keep_delta_symbols:
+        text = _DELTA_SYMBOL.sub(" ", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
@@ -125,19 +127,79 @@ def split_original(original: str) -> Tuple[List[str], str]:
     return [item.strip() for item in _HISTORY_ITEM.split(history) if item.strip()], post
 
 
-def post_with_history(original: str) -> str:
+def post_with_history(original: str, counts_line: Optional[str] = None) -> str:
     """The cleaned post, then the cleaned history items from the last stored to the first, so that cutting the text at the
-    token limit drops the earliest items (the stored order is mostly, not always, chronological; see the analysis README)."""
+    token limit drops the earliest items (the stored order is mostly, not always, chronological; see the analysis README).
+    With counts_line (history_counts format) that line comes first in the history, before any cut."""
     items, post = split_original(original)
     history = [clean_text(item) for item in reversed(items)] or ["[no history]"]
-    return clean_text(post) + "\n\n[HISTORY]\n\n" + "\n\n".join(history)
+    return clean_text(post) + "\n\n[HISTORY]\n\n" + ("" if counts_line is None else counts_line + "\n\n") + "\n\n".join(history)
 
 
-HISTORY_FORMATS = ("none", "text", "items")  # post only; post followed by the history as one text; post and the history items apart
+HISTORY_FORMATS = ("none", "text", "items", "count", "curated", "fusion", "fusion_date", "history_counts")
+# none: post only; text: post followed by the history as one text; items: post and the history items apart; count / curated: see below
+
+# The `curated` config (Manish, Hub `main`) holds "[exchange] ... [exchange] ... [earlier post titles] ... [summary] <counts>. [SEP] <post>":
+# the OP's earlier exchanges (User: ... OP: ..., a delta shows as "OP: ∆" or "OP: !delta"), the titles of the OP's earlier posts and one line
+# "Earlier posts: N. Deltas they awarded before: K (J in their own posts)." (checked against Webis-CMV-20: it counts only awards made
+# before the post, analysis/2026-11-30_t5_delta_count). Formats: count = the post and that line; curated = the post, that line, the titles
+# and the exchanges from the last stored to the first.
+
+CURATED_CONFIG = "cmv_thread_own_history_curated"
+_CURATED_BLOCK = re.compile(r"(?:^|\n\n)(?=\[(?:exchange|earlier post titles|summary)\] )")
+CURATED_COUNTS = re.compile(r"Earlier posts: (\d+)\. Deltas they awarded before: (\d+) \((\d+) in their own posts\)\.")
+
+
+def split_curated(original: str) -> Tuple[str, List[str], str]:
+    """(the counts line, the other blocks in stored order, the post) of a `curated` `original` field."""
+    history, post = original.rsplit(HISTORY_SEPARATOR, 1)
+    blocks = [block.strip() for block in _CURATED_BLOCK.split(history) if block.strip()]
+    counts = [block for block in blocks if block.startswith("[summary] ")]
+    if len(counts) != 1 or not CURATED_COUNTS.fullmatch(counts[0][len("[summary] "):]):
+        raise ValueError(f"no counts line in: {history[-200:]!r}")
+    return counts[0][len("[summary] "):], [block for block in blocks if not block.startswith("[summary] ")], post
+
+
+def post_with_curated(original: str, with_exchanges: bool) -> str:
+    """The cleaned post, the counts line and, with_exchanges, the titles and the exchanges (last stored first, so that cutting the text
+    at the token limit drops the earliest ones; the counts line stays before any cut)."""
+    counts, blocks, post = split_curated(original)
+    parts = [clean_text(post), "[HISTORY]", counts]
+    if with_exchanges:
+        titles = [block for block in blocks if block.startswith("[earlier post titles]")]
+        exchanges = [block for block in blocks if block.startswith("[exchange]")]
+        parts += [clean_text(block, keep_delta_symbols=True) for block in titles + exchanges[::-1]]
+    return "\n\n".join(parts)
+
+
+# Three more formats for the curated numbers. fusion / fusion_date: the text is the cleaned post only and the numbers (log(1 + N), log(1 + K),
+# log(1 + J), plus the year of the post in fusion_date) are `features`, standardized with the training posts and joined to the text vector like
+# the LIWC numbers (late fusion). history_counts: the post, the counts line and the history items of cmv_thread_own_history (the earlier
+# posts and the OP's replies in own threads), the counts line read from the curated config by post_id.
+
+FUSION_FEATURES = ["log_earlier_posts", "log_awarded_before", "log_awarded_before_own_posts"]
+
+
+def curated_numbers(table: Dataset, with_date: bool) -> np.ndarray:
+    """The three numbers of the counts line of each row as log(1 + x), and the year of the post (with the fraction) when with_date."""
+    numbers = np.array([[int(g) for g in CURATED_COUNTS.fullmatch(split_curated(original)[0]).groups()] for original in table["original"]], dtype=float)
+    columns = [np.log1p(numbers)]
+    if with_date:
+        dates = [datetime.datetime.fromtimestamp(t, datetime.timezone.utc) for t in table["created_utc"]]
+        columns.append(np.array([d.year + d.timetuple().tm_yday / 366 for d in dates]).reshape(-1, 1))
+    return np.hstack(columns)
 
 
 def history_to_split(table: Dataset, history_format: str) -> Split:
     """One split of a history config; `features` is empty (no author numbers)."""
+    if history_format in ("fusion", "fusion_date"):
+        texts = [clean_text(split_curated(original)[2]) for original in table["original"]]
+        return Split(authors=table["author"], created_utc=np.array(table["created_utc"]), texts=texts,
+                     features=curated_numbers(table, history_format == "fusion_date"), labels=np.array(table["label"]), history_items=None)
+    if history_format in ("count", "curated"):
+        texts = [post_with_curated(original, with_exchanges=history_format == "curated") for original in table["original"]]
+        return Split(authors=table["author"], created_utc=np.array(table["created_utc"]), texts=texts,
+                     features=np.zeros((len(texts), 0)), labels=np.array(table["label"]), history_items=None)
     parsed = [split_original(original) for original in table["original"]]
     if history_format == "text":
         texts = [post_with_history(original) for original in table["original"]]
@@ -151,8 +213,24 @@ def history_to_split(table: Dataset, history_format: str) -> Split:
 def load_history_data(config: str, history_format: str, revision: str = HUB_REVISION) -> T5Data:
     """Read a history config at the given branch (or commit); history_format is one of HISTORY_FORMATS."""
     commit = HfApi().dataset_info(HUB_REPO, revision=revision).sha
+    if history_format == "history_counts":  # cmv_thread_own_history with the counts line of the curated config of the same posts
+        tables, curated = load_dataset(HUB_REPO, config, revision=commit), load_dataset(HUB_REPO, CURATED_CONFIG, revision=commit)
+        counts = {post_id: split_curated(original)[0] for name in SPLIT_NAMES for post_id, original in zip(curated[name]["post_id"], curated[name]["original"])}
+        splits = []
+        for name in SPLIT_NAMES:
+            texts = [post_with_history(original, counts[post_id]) for post_id, original in zip(tables[name]["post_id"], tables[name]["original"])]
+            splits.append(Split(authors=tables[name]["author"], created_utc=np.array(tables[name]["created_utc"]), texts=texts,
+                                features=np.zeros((len(texts), 0)), labels=np.array(tables[name]["label"]), history_items=None))
+        return T5Data(*splits, feature_names=[], hub_commit=commit)
     tables = load_dataset(HUB_REPO, config, revision=commit)
-    return T5Data(*(history_to_split(tables[name], history_format) for name in SPLIT_NAMES), feature_names=[], hub_commit=commit)
+    splits = [history_to_split(tables[name], history_format) for name in SPLIT_NAMES]
+    feature_names: List[str] = []
+    if history_format in ("fusion", "fusion_date"):
+        feature_names = FUSION_FEATURES + (["year"] if history_format == "fusion_date" else [])
+        scale = fit_scaler(splits[0].features, feature_names)
+        for split in splits:
+            split.features = scale(split.features)
+    return T5Data(*splits, feature_names=feature_names, hub_commit=commit)
 
 
 def fit_scaler(train_features: np.ndarray, feature_names: Sequence[str]) -> Callable[[np.ndarray], np.ndarray]:

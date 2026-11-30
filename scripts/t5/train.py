@@ -7,6 +7,14 @@ Modes:
                   representation before the classifier (late fusion); only --config cmv_malleability_liwc
     post_history  the cleaned post, then the history items from the newest stored one backwards, cut at --max-length (the
                   earliest items are dropped); only the history configs (cmv_thread_history, cmv_thread_own_history)
+    post_count    the cleaned post and one line with the OP's earlier posts and the deltas the OP awarded before the post ("Earlier posts: 3.
+                  Deltas they awarded before: 1 (0 in their own posts)."); only --config cmv_thread_own_history_curated
+    post_curated  the same, then the titles of the OP's earlier posts and the OP's earlier exchanges (delta symbols kept) from the last
+                  stored backwards, cut at --max-length; only --config cmv_thread_own_history_curated
+    post_counts   the cleaned post; the OP's three counts (earlier posts, deltas awarded before, of these in own posts, each as log(1 + x))
+                  go through the small network of post_liwc and are joined to the text vector (late fusion); only the curated config
+    post_counts_date  the same with the year of the post as a fourth number; only the curated config
+    post_history_counts  the post, the counts line and the history items of cmv_thread_own_history; only that config
     post_history_chunks  the post and each of the newest --history-items history items are encoded apart by the same ModernBERT
                   (an item cut at --item-length tokens); the item vectors are pooled (--history-pooling mean or attention, a learned
                   weight per item) and joined with the post vector; a post without history gets a learned "no history" vector
@@ -39,10 +47,11 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from transformers import AutoModel, AutoTokenizer
 
-from t5_common import (HISTORY_CONFIGS, HUB_CONFIG, HUB_REVISION, Split, T5Data, bootstrap_by_author, fit_scaler, load_history_data,
+from t5_common import (CURATED_CONFIG, HISTORY_CONFIGS, HUB_CONFIG, HUB_REVISION, Split, T5Data, bootstrap_by_author, fit_scaler, load_history_data,
                        load_t5_data, metrics)
 
 MODEL_NAME = "answerdotai/ModernBERT-base"
+FEATURE_MODES = ("post_liwc", "post_counts", "post_counts_date")  # modes whose numbers go through the feature network
 Batch = Dict[str, torch.Tensor]  # input_ids, attention_mask, features, labels, positions (+ item_ids, item_mask, item_owner)
 
 
@@ -99,8 +108,10 @@ class MalleabilityModel(nn.Module):
 
 def prepare_data(args: argparse.Namespace) -> T5Data:
     """The Hub data (author features standardized with training statistics); in smoke mode only 16 posts per split."""
-    if args.config in HISTORY_CONFIGS:
-        history_format = {"post": "none", "post_history": "text", "post_history_chunks": "items"}[args.mode]
+    if args.config in (*HISTORY_CONFIGS, CURATED_CONFIG):
+        history_format = {"post": "none", "post_history": "text", "post_history_chunks": "items", "post_count": "count",
+                          "post_curated": "curated", "post_counts": "fusion", "post_counts_date": "fusion_date",
+                          "post_history_counts": "history_counts"}[args.mode]
         data = load_history_data(args.config, history_format, args.hub_revision)
     else:
         data = load_t5_data(args.hub_revision)
@@ -194,7 +205,7 @@ class Trainer:
                         "validation": make_loader(data.validation, tokenizer, args, 2 * args.batch_size, False),
                         "test": make_loader(data.test, tokenizer, args, 2 * args.batch_size, False)}
         pooling = args.history_pooling if args.mode == "post_history_chunks" else None
-        self.model = MalleabilityModel(len(data.feature_names), args.mode == "post_liwc", pooling).to(device)
+        self.model = MalleabilityModel(len(data.feature_names), args.mode in FEATURE_MODES, pooling).to(device)
         self.loss_fn = nn.CrossEntropyLoss(weight=class_weights(data.train.labels, device))
         self.optimizer, self.scheduler = self.build_optimizer()
         self.n_batches = len(self.loaders["train"])
@@ -329,8 +340,9 @@ class Trainer:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--config", choices=[HUB_CONFIG, *HISTORY_CONFIGS], default=HUB_CONFIG, help="Hub config (default: %(default)s)")
-    parser.add_argument("--mode", choices=["post", "post_liwc", "post_history", "post_history_chunks"], required=True)
+    parser.add_argument("--config", choices=[HUB_CONFIG, *HISTORY_CONFIGS, CURATED_CONFIG], default=HUB_CONFIG, help="Hub config (default: %(default)s)")
+    parser.add_argument("--mode", choices=["post", "post_liwc", "post_history", "post_history_chunks", "post_count", "post_curated",
+                                                    "post_counts", "post_counts_date", "post_history_counts"], required=True)
     parser.add_argument("--history-pooling", choices=["mean", "attention"], default="mean", help="post_history_chunks: how the item vectors are pooled")
     parser.add_argument("--history-items", type=int, default=32, help="post_history_chunks: newest history items used per post")
     parser.add_argument("--item-length", type=int, default=256, help="post_history_chunks: tokens per history item")
@@ -355,6 +367,10 @@ def parse_args() -> argparse.Namespace:
         parser.error(f"post_liwc needs --config {HUB_CONFIG}")
     if args.mode in ("post_history", "post_history_chunks") and args.config not in HISTORY_CONFIGS:
         parser.error(f"post_history needs one of {HISTORY_CONFIGS}")
+    if args.mode in ("post_count", "post_curated", "post_counts", "post_counts_date") and args.config != CURATED_CONFIG:
+        parser.error(f"{args.mode} needs --config {CURATED_CONFIG}")
+    if args.mode == "post_history_counts" and args.config != "cmv_thread_own_history":
+        parser.error("post_history_counts needs --config cmv_thread_own_history")
     if args.smoke:
         args.max_length, args.batch_size, args.grad_accum = 128, 4, 3
     return args

@@ -110,3 +110,27 @@ The test-set positive rate is 66.8%, giving a no-skill PR-AUC of 0.668. Logistic
 **Conclusion:** Author-level linguistic and psycholinguistic features are stronger predictors of delta-awarding behavior than current post text in our experiments. ModernBERT does not provide a clear advantage over simpler models when these features are available.
 
 For complete confidence intervals, preprocessing details, architecture, training configurations, and analysis, see the [detailed T5 report](docs/T5_report.md).
+
+### T5 with the deltas the OP awarded before the post (`cmv_thread_own_history_curated`)
+
+Config of the OP's history (Manish, Hub `main`, commit 511ad194): 8,446 / 999 / 923 posts of OPs with earlier posts, delta rate about 0.50. Each row has a line with the OP's earlier posts and the deltas the OP awarded before the post (N, K, J). We recomputed K from Webis-CMV-20: it never counts an award made after the post (35 of 1,922 validation and test rows are lower than the recomputation). Test AUROC; ModernBERT is the mean over seeds 0, 1, 2; the full tables, intervals and paired tests are in `analysis/2026-11-30_t5_delta_count/`. These numbers are on another test set than the 770-post table above, so they are not comparable with it.
+
+| Model | Test AUROC |
+|---|---|
+| Logistic regression: date | 0.645 |
+| Logistic regression: post text (TF-IDF) | 0.617 |
+| Logistic regression: count (N, K, J) | 0.686 |
+| Logistic regression: date + count | 0.705 |
+| Logistic regression: post + date + count | 0.712 |
+| ModernBERT: post | 0.642 ± 0.006 |
+| ModernBERT: post + counts line | 0.704 ± 0.008 |
+| ModernBERT: post + counts as separate numbers | 0.705 ± 0.003 |
+| ModernBERT: post + counts and date as separate numbers | **0.718 ± 0.005** |
+| ModernBERT: post + counts line + titles + earlier exchanges | 0.692 ± 0.009 |
+| ModernBERT: post + counts line + earlier posts and replies (`cmv_thread_own_history`) | 0.678 ± 0.010 |
+
+- **The count of earlier awards is the strongest clean signal found for T5:** +0.06 AUROC over the post text, paired p = 0.002 (ModernBERT) and 0.0005 (logistic regression, over the date). The delta rate of the test posts is 35% for OPs with no earlier award and 73% for OPs with three or more.
+- **The history text adds nothing to the count:** exchanges and titles −0.011 (p = 0.35), earlier posts and replies −0.026 (p = 0.032). Giving the count as a sentence or as separate numbers makes no difference (+0.001).
+- Seeds: three; 923 test posts (interval half-width about 0.04); p values are not corrected for seven comparisons.
+- Models and scores: `outputs/` on ferrari, not on the Hub.
+
