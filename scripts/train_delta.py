@@ -70,7 +70,8 @@ def parse_args():
                          "other's; the best checkpoint is picked by validation pairwise accuracy")
     ap.add_argument("--eval-only", action="store_true",
                     help="no training: score the test split with --init-model (e.g. the stage-1 vote model on cmv) "
-                         "and print the test metrics; nothing is saved or pushed")
+                         "and print the test metrics; with --push, metrics-test.json (and scores, with --save-scores) "
+                         "go to branch <run> of the shared repo, <run> ending in -eval...; no model is saved")
     ap.add_argument("--gradient-checkpointing", action="store_true",
                     help="recompute activations in the backward pass: less GPU memory, about 30%% slower")
     ap.add_argument("--init-model", default=None,
@@ -96,6 +97,16 @@ def run_name(args):
     repo, branch = split_model_ref(args.init_model)
     model = branch or os.path.basename(repo.rstrip("/")).removeprefix(MODEL_REPO.split("/")[1] + "-")
     return f"{name}-from-{model}"
+
+def push_run(outputdir, branch, what, only=None):
+    """One commit of outputdir to branch <branch> of MODEL_REPO: everything but checkpoints and job markers
+    (a trained model, its metrics and scores), or only the files matching `only` (an --eval-only run)."""
+    api = HfApi(token=HF_TOKEN)
+    api.create_branch(MODEL_REPO, branch=branch, exist_ok=True)
+    api.upload_folder(folder_path=outputdir, repo_id=MODEL_REPO, revision=branch, allow_patterns=only,
+                      ignore_patterns=["checkpoint-*", "checkpoint-*/**", "DONE", "FAILED", "runs/**"],
+                      commit_message=f"{branch}: {what}")
+    print(f"\nPushed {what} -> https://huggingface.co/{MODEL_REPO}/tree/{branch}")
 
 def split_model_ref(ref):
     """'<repo>@<branch>' -> (repo, branch); a local folder or plain repo -> (ref, None)."""
@@ -385,21 +396,23 @@ def main():
             for split, p in preds.items():
                 write_scores(os.path.join(outputdir, f"scores-{split}.jsonl"), p.predictions, p.label_ids, row_ids[split])
 
+    if not args.smoke and trainer.is_world_process_zero():  # the test metrics as JSON, uploaded with --push
+        os.makedirs(outputdir, exist_ok=True)
+        with open(os.path.join(outputdir, "metrics-test.json"), "w") as fh:
+            json.dump({k: float(v) if isinstance(v, (float, np.floating, int, np.integer)) else v
+                       for k, v in metrics.items()}, fh, indent=2)
+
     if args.eval_only:
+        if args.push and not args.smoke and trainer.is_world_process_zero():
+            push_run(outputdir, run_name(args), "metrics and scores", only=["metrics-test.json", "scores-*.jsonl"])
         return
     if not args.smoke:
         trainer.save_model(outputdir)
         tok.save_pretrained(outputdir)
         print(f"\nSaved model locally -> {outputdir}/" + ("" if args.push else "  (add --push to upload)"))
     if args.push and not args.smoke and trainer.is_world_process_zero():
-        # one commit with the final model (and scores, with --save-scores) on branch <run>; no checkpoints
-        api, branch = HfApi(token=HF_TOKEN), run_name(args)
-        api.create_branch(MODEL_REPO, branch=branch, exist_ok=True)
-        api.upload_folder(folder_path=outputdir, repo_id=MODEL_REPO, revision=branch,
-                          ignore_patterns=["checkpoint-*", "checkpoint-*/**", "DONE", "FAILED", "runs/**"],
-                          commit_message=f"{branch}: final model")
-        print(f"\nPushed model -> https://huggingface.co/{MODEL_REPO}/tree/{branch} "
-              f"(load with --init-model {MODEL_REPO}@{branch})")
+        push_run(outputdir, run_name(args), "final model")
+        print(f"(load with --init-model {MODEL_REPO}@{run_name(args)})")
     # The final (best) model is now in outputdir itself, and on the Hub with --push; the checkpoints
     # were only for resuming, so free their space (one GPU process deletes them)
     if not args.smoke and trainer.is_world_process_zero():
