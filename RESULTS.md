@@ -134,6 +134,6 @@ Config of the OP's history (Manish, Hub `main`, commit 511ad194): 8,446 / 999 / 
 - **The count of earlier awards is the strongest clean signal found for T5:** +0.06 AUROC over the post text, paired p = 0.002 (ModernBERT) and 0.0005 (logistic regression, over the date). The delta rate of the test posts is 35% for OPs with no earlier award and 73% for OPs with three or more.
 - **A structured history does not help either:** each earlier post with its delta label 0.700 (−0.003 against the count, p = 0.72), with the arguments that did and did not receive a delta 0.688 (−0.016, p = 0.14).
 - **The history text adds nothing to the count:** exchanges and titles −0.011 (p = 0.35), earlier posts and replies −0.026 (p = 0.032). Giving the count as a sentence or as separate numbers makes no difference (+0.001).
-- Seeds: three; 923 test posts (interval half-width about 0.04); p values are not corrected for seven comparisons.
+- Seeds: three; 923 test posts (interval half-width about 0.04); p values are not corrected for the number of comparisons (eleven in the table).
 - Models and scores: `outputs/` on ferrari, not on the Hub.
 

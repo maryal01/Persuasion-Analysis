@@ -136,7 +136,7 @@ Inputs: date = year of the post; count = log(1+N), log(1+K), log(1+J); post = TF
 
 ## Notes
 - The config holds only posts whose OP has earlier posts in Webis-CMV-20 (2013 to 2017). The result is for those OPs, and an OP with no earlier award has K = 0, the same as an OP whose awards fall outside the corpus.
-- 923 test posts: an AUROC interval has a half-width of about 0.04, and the p values above are not corrected for seven comparisons; the date gain in ModernBERT (p = 0.049) is on the edge.
+- 923 test posts: an AUROC interval has a half-width of about 0.04, and the p values above are not corrected for the number of comparisons (eleven in the table); the date gain in ModernBERT (p = 0.049) is on the edge.
 - The recomputed counts use the author's DeltaBot confirmations in Webis-CMV-20 only; deltas outside the corpus cannot be seen, in the header or in the recomputation.
 - The exchanges are given from the last stored to the first; in `cmv_thread_own_history` the last stored item is the newest in 84% of the rows (`analysis/2026-11-23_t5_thread_history`), for the curated config this was not checked. Whether the exchanges are only from the OP's own threads was not checked either.
 - The ModernBERT runs read the Hub commit 511ad194 and ran on ferrari (RTX PRO 6000, bf16, effective batch 32, lr 2e-5, head lr 1e-3, 3 epochs, best validation epoch scored on test). Models and scores are in `outputs/` on ferrari, not on the Hub.
