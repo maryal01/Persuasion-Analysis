@@ -224,6 +224,40 @@ test users who reported that label.
   on CMV. They vary little: on three labels one class is predicted for 84% to 90% of the posts
   (`analysis/2026-11-28_rq2-profiles/`).
 
+## T4: DDO vote prediction (`ddo_winner_politics`, `ddo_persuaded_religion`)
+
+After Durmus and Cardie (2018): for a voter, which debater do they side with? Task 2 (`ddo_winner_politics`):
+Conservative against Liberal debater, the voter is one of the two, label = the side given more total points
+(1,480 votes; test 152 votes from 55 debates). Task 1 (`ddo_persuaded_religion`): debaters of different
+religions, the voter changed stance, label = the side they ended on (745 votes; test 59 votes). Dataset
+branch `t4`. Five seeds (42 to 46) per row; the full tables, baselines and paired tests are in
+`analysis/2026-11-30_t4-vote-prediction/`.
+
+Test split, mean of five seeds (accuracy / AUROC):
+
+| Model | Task 2 | Task 1 |
+|---|---|---|
+| Majority side | 50.0 / – | 55.9 / – |
+| Ideology match, logistic regression (5-fold CV, not this split) | 69.9 / – | 57.6 / – |
+| ModernBERT, text only | 48.3 / 0.462 | 48.5 / 0.490 |
+| ModernBERT, ideology line written into the text | 47.6 / 0.462 | 50.2 / 0.497 |
+| Voter information only (MLP) | 73.4 / 0.840 | 60.3 / 0.615 |
+| Late fusion: ModernBERT on the debate + MLP on the voter | 74.1 / 0.784 | 47.8 / 0.525 |
+| **Late fusion, Pro and Con encoded apart (shared weights)** | **78.9 / 0.860** | 58.3 / 0.611 |
+| Same, encoder frozen | **79.9 / 0.858** | 46.1 / 0.482 |
+
+- Writing the voter's information into the text gives chance; joining it in front of the classifier gives
+  74 to 79% on Task 2. Encoding the two sides apart is the best variant (AUROC +0.088 over the single
+  encoding, p = 0.029); freezing the encoder costs nothing there (+0.7 points, p = 0.90).
+- The gain of the text over the voter's information alone is +5.9 points on Task 2, with a 95% interval
+  of −2.6 to +15.3 (bootstrap over debates). Task 1 is inconclusive: 59 test votes and large differences
+  between seeds.
+- Rows are selected and split differently from the paper's, and the baselines are cross-validated while the
+  models use one split: not a reproduction (`analysis/2026-11-30_t4-vote-prediction/` for the paper's numbers).
+- Runs: `scripts/train_delta.py` for the text rows and `scripts/t4/train_fusion.py` for the rest, on lab GPU
+  servers; the Task 2 runs of the `user`, `late_bert` and frozen variants on Gilbreth (Slurm jobs 12720894
+  and 12721087). No model was pushed to the Hub.
+
 ## RQ2: transfer between CMV and DDO (`ddo_common`, `cmv_common`, `joint_common`)
 
 Both tasks in one format: the claim, the listener's position before, and the arguments for the other
