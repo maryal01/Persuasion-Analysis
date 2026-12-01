@@ -233,7 +233,23 @@ religions, the voter changed stance, label = the side they ended on (745 votes; 
 branch `t4`. Five seeds (42 to 46) per row; the full tables, baselines and paired tests are in
 `analysis/2026-11-30_t4-vote-prediction/`.
 
-Test split, mean of five seeds (accuracy / AUROC):
+**Does the debate text improve the prediction beyond what is known about the voter?** Frozen ModernBERT
+embeddings of the Pro and Con turns, heads trained in 5-fold cross-validation grouped by debate on all votes
+(Task 2: 1,480 votes; Task 1: 745); 95% intervals from a bootstrap over debates:
+
+| Model | Task 2 accuracy | Task 2 AUROC | Task 1 accuracy | Task 1 AUROC |
+|---|---|---|---|---|
+| Majority side | 54.5 | 0.500 | 57.6 | 0.500 |
+| User features only (MLP) | 69.4 | 0.756 | 59.1 | 0.613 |
+| Text only | 64.5 | 0.684 | 60.1 | 0.631 |
+| **Text and user features** | **72.8** | **0.783** | **61.6** | **0.662** |
+| Text and user − user only | **+3.4** (0.8 to 6.1), p = 0.012 | +0.027 (0.000 to 0.055), p = 0.052 | +2.6 (−2.1 to 7.2), p = 0.30 | +0.049 (−0.001 to 0.100), p = 0.057 |
+
+- The text adds a small, consistent amount: the sign of the gain is the same in three assignments of debates to
+  folds. Part of it may not be personal: the text alone is 10 points above the majority side on Task 2 because it
+  tells which side tends to win a debate.
+
+On one held-out split (test split of 152 and 59 votes), mean of five seeds (accuracy / AUROC):
 
 | Model | Task 2 | Task 1 |
 |---|---|---|

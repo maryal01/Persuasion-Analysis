@@ -97,7 +97,8 @@ class Head(nn.Module):
         super().__init__()
         self.variant = variant
         self.user_mlp = nn.Sequential(nn.Linear(user_dim, 128), nn.GELU(), nn.Dropout(0.1), nn.Linear(128, 64), nn.GELU())
-        joined = {"user": 64, "late_mlp": hidden + 64, "late_bert": 2 * hidden, "pair": 3 * hidden + 64}[variant]
+        joined = {"user": 64, "late_mlp": hidden + 64, "late_bert": 2 * hidden, "pair": 3 * hidden + 64,
+                  "pair_text": 3 * hidden}[variant]  # pair_text: the Pro/Con text alone, used by scripts/t4/cv_frozen.py
         self.classifier = nn.Sequential(nn.Dropout(0.1), nn.Linear(joined, 256), nn.GELU(), nn.Dropout(0.1), nn.Linear(256, 2))
 
     def forward(self, parts: Dict[str, torch.Tensor]) -> torch.Tensor:
@@ -107,6 +108,8 @@ class Head(nn.Module):
             joined = torch.cat([parts["text"], self.user_mlp(parts["user"])], dim=-1)
         elif self.variant == "late_bert":
             joined = torch.cat([parts["text"], parts["user_text"]], dim=-1)
+        elif self.variant == "pair_text":
+            joined = torch.cat([parts["pro"], parts["con"], parts["pro"] - parts["con"]], dim=-1)
         else:
             joined = torch.cat([parts["pro"], parts["con"], parts["pro"] - parts["con"], self.user_mlp(parts["user"])], dim=-1)
         return self.classifier(joined)

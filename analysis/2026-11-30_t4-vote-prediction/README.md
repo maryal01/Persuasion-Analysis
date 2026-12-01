@@ -1,11 +1,14 @@
 # T4: DDO vote prediction after Durmus and Cardie (2018)
 
-**Status:** run on 2026-11-30. On Task 2 (which debater a Conservative or Liberal voter gives more points),
-a ModernBERT that reads the debate and the voter's information apart from each other reaches 78.9% accuracy
-(AUROC 0.86), against 48% when the voter's ideology is written into the text. A model on the voter's
-information alone reaches 73.0%, and the 5.9-point gain of the text is within the noise of 152 test votes
-(95% interval −2.6 to +15.3). On Task 1 (which debater persuaded a voter who changed sides) the test split
-has 59 votes and nothing is conclusive. The linguistic baselines use only the features that need no lexicon.
+**Status:** run on 2026-11-30 and 2026-12-01. **Does the debate text improve the prediction beyond what is
+known about the voter? Yes, a little.** In 5-fold cross-validation over all votes (grouped by debate), a head
+on frozen Pro and Con embeddings plus the voter's information beats the voter's information alone by 3.4
+accuracy points (95% interval 0.8 to 6.1, p = 0.012) and 0.027 AUROC (0.000 to 0.055, p = 0.052) on Task 2
+(1,480 votes), and by 2.6 points (−2.1 to 7.2) and 0.049 AUROC (−0.001 to 0.100, p = 0.057) on Task 1
+(745 votes). The sign is the same in three assignments of debates to folds. The text alone is above the
+majority side on both tasks (Task 2: 64.5% against 54.5%). Writing the voter's ideology into the text of a
+fine-tuned ModernBERT gives chance (48%) on one held-out split; encoding the two sides apart from the voter
+gives 79%. The linguistic baselines use only the features that need no lexicon.
 
 ## Goal
 
@@ -44,6 +47,13 @@ is not what T4 refers to.
   weights on the Pro and the Con turns, `[h_pro; h_con; h_pro − h_con; h_user]`); `--freeze` embeds once and
   trains only the head. Six epochs (60 for frozen and `user`), the epoch with the best validation AUROC is
   reported, class-weighted loss, micro-batch 2 with accumulation to 16.
+- **`scripts/t4/cv_frozen.py`**: a frozen ModernBERT embeds the Pro and the Con turns of every debate once
+  (2,048 tokens per side, cached); heads on the cached embeddings are cross-validated in 5 folds grouped by
+  debate, on all votes of the task: majority, logistic regression on the user features, `U` (MLP on the
+  user features), `T` (head on `[h_pro; h_con; h_pro − h_con]`, the text alone) and `P` (text and voter, the
+  frozen `pair` model). Each fold gives 10% of its training debates to a validation set that picks the epoch;
+  five initialisations per head; three assignments of debates to folds (the first is the main result).
+  Intervals and p-values: bootstrap over debates of the pooled out-of-fold scores.
 - **`scripts/t4/compare_fusion.py`**: seed-averaged scores, 95% intervals and paired differences from a
   bootstrap over debates.
 - The early-fusion runs (text only, and the ideology line in the text) use `scripts/train_delta.py`
@@ -57,6 +67,8 @@ python scripts/t4/baselines.py --debates ddo/debates.json --users ddo/users.json
 python scripts/train_delta.py --dataset-config ddo_winner_politics_ideology --dataset-revision t4 --bf16 --seed 42
 python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --micro-batch 2 --seed 42
 python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --freeze --seed 42
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --embed-only      # once per task, shared cache
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --output outputs/t4_cv_politics.json
 python scripts/t4/compare_fusion.py --model "A user=<run>/predictions_test.json,..." --compare "F pair,A user"
 ```
 
@@ -64,7 +76,41 @@ python scripts/t4/compare_fusion.py --model "A user=<run>/predictions_test.json,
 
 ## Results
 
-### Models, test split, mean of five seeds (accuracy / AUROC)
+### Does the text help beyond the voter? 5-fold cross-validation on frozen Pro/Con embeddings
+
+Pooled out-of-fold scores of all votes (main assignment of debates to folds); 95% intervals from a bootstrap
+over debates. Task 2: 1,480 votes from 624 debates; Task 1: 745 votes from 653 debates.
+
+| Model | Task 2 accuracy | Task 2 AUROC | Task 1 accuracy | Task 1 AUROC |
+|---|---|---|---|---|
+| Majority side | 54.5 (51.1–57.9) | 0.500 | 57.6 (53.9–61.2) | 0.500 |
+| Logistic regression, user features | 69.1 (66.2–71.7) | 0.742 (0.710–0.773) | 58.0 (54.4–61.6) | 0.566 (0.523–0.608) |
+| U: MLP on user features | 69.4 (66.5–72.0) | 0.756 (0.725–0.785) | 59.1 (55.4–62.7) | 0.613 (0.571–0.655) |
+| T: text only (Pro/Con embeddings) | 64.5 (61.3–67.6) | 0.684 (0.650–0.718) | 60.1 (56.5–63.7) | 0.631 (0.589–0.672) |
+| **P: text and user features** | **72.8 (70.0–75.5)** | **0.783 (0.754–0.811)** | **61.6 (58.0–65.3)** | **0.662 (0.620–0.703)** |
+
+| Difference | Task 2 accuracy (points) | p | Task 2 AUROC | p | Task 1 accuracy (points) | p | Task 1 AUROC | p |
+|---|---|---|---|---|---|---|---|---|
+| **P − U** (what the text adds) | **+3.4 (0.8 to 6.1)** | 0.012 | +0.027 (0.000 to 0.055) | 0.052 | +2.6 (−2.1 to 7.2) | 0.30 | +0.049 (−0.001 to 0.100) | 0.057 |
+| P − T (what the voter adds) | +8.3 (5.0 to 11.6) | 0.0001 | +0.099 (0.069 to 0.129) | 0.0001 | +1.5 (−1.7 to 4.7) | 0.38 | +0.031 (0.001 to 0.061) | 0.041 |
+| T − majority | +9.9 (5.8 to 14.2) | 0.0001 | +0.184 (0.150 to 0.218) | 0.0001 | +2.6 (−2.4 to 7.5) | 0.34 | +0.131 (0.089 to 0.172) | 0.0001 |
+
+P − U in the three assignments of debates to folds (accuracy points, AUROC): Task 2 +3.4 / +0.027,
++2.6 / +0.049, +2.6 / +0.037; Task 1 +2.6 / +0.049, +6.7 / +0.081, +3.0 / +0.075.
+
+- **The text adds a small, consistent amount to the voter's information.** About 3 accuracy points and
+  0.03 to 0.05 AUROC; the accuracy gain is significant on Task 2 only, the AUROC gain is borderline on both
+  (p = 0.05 to 0.06), and its sign never changes across the three assignments. On one held-out split
+  (below) the same comparison was not significant because the test split has 152 votes.
+- **The voter's information explains most of Task 2** (69% from the user features alone), and the text most
+  of the little there is on Task 1, where the user features hardly beat the majority side.
+- **Part of the text signal is not personal.** `T` knows nothing about the voter, and it is 10 points above the
+  majority side on Task 2: it recognises which side tends to win a debate with most of its voters. So `P − U`
+  mixes "the debate persuades this kind of voter" with "this debate was won by one side". The data here
+  cannot separate the two; a test would need the voter's information shuffled between votes of the same
+  debate.
+
+### Models on one held-out split, mean of five seeds (accuracy / AUROC)
 
 | Model | Task 2 politics (152 test votes) | Task 1 religion (59 test votes) |
 |---|---|---|
@@ -125,10 +171,11 @@ categories 57.3, 63.0, 61.0 (length), 65.7 best.
 - **A frozen encoder does as well as the fine-tuned one for F** (+0.7 points, p = 0.90), at a fraction of
   the cost. With 1,187 training votes this is what one would expect of a 149-million-parameter model.
   For D, freezing lowers accuracy (69.2 against 74.1) and raises AUROC (0.805 against 0.784).
-- **The text adds little on top of the voter's information on Task 2.** F over A is +5.9 points with an
-  interval that includes zero. The test split has 55 debates, so a gain of this size cannot be told from
-  noise. The baselines in cross-validation point the same way: linguistic features add 0 to 3 points to
-  the ideology match (and lower it in the Politics category).
+- **On the held-out split the gain of the text is within the noise, in cross-validation it is not.** F over A
+  is +5.9 points with an interval of −2.6 to +15.3 on 152 test votes; `P − U` in cross-validation is +3.4
+  points (0.8 to 6.1) on 1,480 votes. The two do not contradict each other: the same size of gain, a
+  much narrower interval. The linguistic features of the baselines add 0 to 3 points to the ideology match
+  (and lower it in the Politics category).
 - **Task 1 is inconclusive.** 59 test votes from 56 debates (intervals of about ±12 points), and the models
   do not agree across seeds: the accuracy of `user` runs from 49% to 70%. Scores averaged over the five seeds
   are below the mean of the seeds for A (49.2% against 60.3%) because some seeds answer mostly one side
@@ -149,8 +196,7 @@ categories 57.3, 63.0, 61.0 (length), 65.7 best.
 - **Sample sizes:** 59 and 152 test votes; `compare_fusion.py` draws whole debates, so the intervals count
   the votes of one debate once. Selecting the epoch by validation AUROC uses a validation split of 88 and
   141 votes.
-- **Not done:** the paper's lexicon-based linguistic features; the ModernBERT models were not retrained on
-  the cross-validation folds; no models were pushed to the Hub (`train_fusion.py` does not save the model;
+- **Not done:** the paper's lexicon-based linguistic features; the fine-tuned models were not cross-validated (only the frozen-encoder heads are); no models were pushed to the Hub (`train_fusion.py` does not save the model;
   the `train_delta.py` runs were not run with `--push`); a version of Task 2 restricted to the Politics
   category for the fine-tuned models.
 - **Checked:** the per-row predictions of every fusion run give the accuracy that the run reported; each
