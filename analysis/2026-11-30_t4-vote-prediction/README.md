@@ -155,6 +155,11 @@ Standard deviations over seeds, in accuracy points: on Task 2 from 0.5 (`user`) 
 | Task 1, 511 votes with similarity | 58.3 | 58.3 | 54.2 | 58.9 | 63.4 | 63.0 | 62.2 |
 | Task 1, Atheist vs Christian only (384) | 58.3 | 58.3 | | | 61.7 | **65.9** | |
 
+`baselines.py` also gives the AUROC of the out-of-fold decision scores pooled over the five folds. For match +
+linguistic: Task 2 (all 1,480 votes) 0.782, Task 1 (all 745 votes) 0.716 (means over folds: 0.785 and 0.724).
+These folds (`GroupKFold`) are not the random assignment of debates to folds of `cv_frozen.py`, so the baselines
+and the frozen-encoder heads are on the same kind of protocol, not paired.
+
 The paper (its own selection of debates, 5-fold CV): Task 2 Politics 50.9 majority, 80.4 matching
 political ideology, 80.0 opinion similarity, 59.6 linguistic, 81.8 combined; all categories 51.8, 74.0
 (similarity), 56.9 (length), 75.2 best. Task 1 Religion 56.1, 65.4 (matching religion), 66.4 best; all

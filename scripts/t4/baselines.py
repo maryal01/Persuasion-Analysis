@@ -16,6 +16,9 @@ Linguistic blocks describe the debate, so every voter of a debate gets the same 
 accuracy of a model that always predicts the majority label of the debate's own voters, i.e. the most
 that language features alone can reach on the rows scored.
 
+The AUROC is that of the out-of-fold decision scores pooled over the five folds (also given: the mean over the
+folds); the majority side scores 0.5.
+
 Subsets scored per config: all rows; the matching category (Religion / Politics, as in the paper's tables);
 the rows with a big-issues similarity; for Task 1 also Atheist-vs-Christian debates only (the paper's example).
 
@@ -29,12 +32,13 @@ import re
 import sys
 import warnings
 from collections import Counter, defaultdict
-from typing import Callable, Dict, List
+from typing import Callable, Dict, List, Tuple
 
 import numpy as np
 from scipy import sparse
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegressionCV
+from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
@@ -88,11 +92,12 @@ def ceiling(labels: np.ndarray, groups: np.ndarray) -> float:
     return correct / len(labels)
 
 
-def fit_score(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, train: np.ndarray, test: np.ndarray) -> float:
-    """Accuracy on `test` of a logistic regression on the blocks, fitted on `train`. All preprocessing is
-    fitted on the training rows only."""
+def fit_score(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, train: np.ndarray, test: np.ndarray) -> Tuple[float, np.ndarray]:
+    """(accuracy, scores) on `test` of a logistic regression on the blocks, fitted on `train`; the scores are the
+    decision function (positive = Con). All preprocessing is fitted on the training rows only."""
     if blocks == ["majority"]:
-        return float((labels[test] == np.bincount(labels[train]).argmax()).mean())
+        majority = np.bincount(labels[train]).argmax()
+        return float((labels[test] == majority).mean()), np.full(len(test), 1.0 if majority == 1 else -1.0)
     parts_train, parts_test = [], []
     for name in blocks:
         if name == "tfidf":
@@ -108,12 +113,21 @@ def fit_score(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, trai
         parts_test.append(sparse.csr_matrix(scaler.transform(matrix[test]) if scaler else matrix[test]))
     model = LogisticRegressionCV(Cs=C_GRID, cv=3, penalty="l2", max_iter=3000)
     model.fit(sparse.hstack(parts_train).tocsr(), labels[train])
-    return float(model.score(sparse.hstack(parts_test).tocsr(), labels[test]))
+    features_test = sparse.hstack(parts_test).tocsr()
+    return float(model.score(features_test, labels[test])), model.decision_function(features_test)
 
 
-def cross_validate(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, groups: np.ndarray) -> List[float]:
-    splits = GroupKFold(n_splits=FOLDS).split(labels, labels, groups)
-    return [fit_score(blocks, rows, labels, train, test) for train, test in splits]
+def cross_validate(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, groups: np.ndarray) -> Dict[str, object]:
+    """Accuracy per fold, and the AUROC of the out-of-fold scores pooled over the folds and its mean over folds."""
+    pooled = np.zeros(len(labels))
+    accuracies, fold_aurocs = [], []
+    for train, test in GroupKFold(n_splits=FOLDS).split(labels, labels, groups):
+        accuracy, scores = fit_score(blocks, rows, labels, train, test)
+        accuracies.append(accuracy)
+        pooled[test] = scores
+        fold_aurocs.append(roc_auc_score(labels[test], scores) if len(set(labels[test])) == 2 else float("nan"))
+    return {"folds": accuracies, "accuracy": float(np.mean(accuracies)),
+            "auroc": float(roc_auc_score(labels, pooled)), "auroc_fold_mean": float(np.nanmean(fold_aurocs))}
 
 
 def subsets(config: str, rows: Dict[str, list]) -> Dict[str, np.ndarray]:
@@ -128,7 +142,7 @@ def subsets(config: str, rows: Dict[str, list]) -> Dict[str, np.ndarray]:
     return masks
 
 
-def run_config(config: str, dsd, results: dict, log: Callable[[str], None]) -> None:
+def run_config(config: str, dsd, results: dict, log: Callable[[str], None], feature_sets: List[str]) -> None:
     rows = {k: sum((list(dsd[s][k]) for s in dsd), []) for k in dsd["train"].column_names if k not in ("original", "reply")}
     for subset, mask in subsets(config, rows).items():
         sub = {k: [v for v, keep in zip(values, mask) if keep] for k, values in rows.items()}
@@ -137,25 +151,28 @@ def run_config(config: str, dsd, results: dict, log: Callable[[str], None]) -> N
             continue
         log(f"{config} | {subset}: n={len(labels)}, {len(set(groups))} debates, ceiling of language-only {ceiling(labels, groups):.4f}")
         results[f"{config} | {subset} | ceiling"] = {"n": len(labels), "accuracy": ceiling(labels, groups)}
-        for feature_set in FEATURE_SETS:
+        for feature_set in feature_sets:
             blocks = feature_set.split("+")
             if "sim" in blocks and subset != "rows with similarity":
                 continue  # a missing similarity would have to be imputed; the subset says what the paper's feature covers
-            folds = cross_validate(blocks, sub, labels, groups)
-            results[f"{config} | {subset} | {feature_set}"] = {"n": len(labels), "accuracy": float(np.mean(folds)), "folds": folds}
-            log(f"    {feature_set:16s} {np.mean(folds):.4f}  {np.round(folds, 3).tolist()}")
+            result = cross_validate(blocks, sub, labels, groups)
+            results[f"{config} | {subset} | {feature_set}"] = {"n": len(labels), **result}
+            log(f"    {feature_set:16s} accuracy {result['accuracy']:.4f}  AUROC {result['auroc']:.4f} "
+                f"(mean over folds {result['auroc_fold_mean']:.4f})  folds {np.round(result['folds'], 3).tolist()}")
 
 
 def main():
     ap = argparse.ArgumentParser(description="Baselines for the T4 configs.")
     ap.add_argument("--debates", required=True)
     ap.add_argument("--users", required=True)
+    ap.add_argument("--feature-sets", nargs="+", default=FEATURE_SETS, choices=FEATURE_SETS,
+                    help="which feature sets to score (default: all)")
     ap.add_argument("--output", help="write the results as JSON")
     args = ap.parse_args()
     results: dict = {}
     for config, dsd in build(args.debates, args.users).items():
         if config in CATEGORY_OF:  # the *_ideology configs hold the same rows
-            run_config(config, dsd, results, print)
+            run_config(config, dsd, results, print, args.feature_sets)
     if args.output:
         os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
         json.dump(results, open(args.output, "w"), indent=1)
