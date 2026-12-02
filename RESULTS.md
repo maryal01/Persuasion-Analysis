@@ -137,3 +137,13 @@ Config of the OP's history (Manish, Hub `main`, commit 511ad194): 8,446 / 999 / 
 - Seeds: three; 923 test posts (interval half-width about 0.04); p values are not corrected for the number of comparisons (eleven in the table).
 - Models and scores: `outputs/` on ferrari, not on the Hub.
 
+### T5: the posting date added to the audience rows
+
+The date is a control (it describes the year, not the OP); these runs fill the "post + audience + date" rows of the paper table. Test AUROC; details in `analysis/2026-12-02_t5_date_rows/`.
+
+| Test set | Model | AUROC |
+|---|---|---|
+| Author features (770 posts) | LR: post + Receptiviti + date | 0.731 |
+| Author features (770 posts) | ModernBERT: post + LIWC + Receptiviti + date (3 seeds) | 0.722 ± 0.004 |
+| History as text (2,588 posts) | ModernBERT: post + history + date (3 seeds) | 0.673 ± 0.001 |
+

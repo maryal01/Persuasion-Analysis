@@ -121,7 +121,8 @@ def print_results(results: Dict[str, Any]) -> None:
     majority = results["majority_class"]["test"]
     print(f"{'majority class':27s} {'-':>8s} {majority['auroc']:9.3f} {'-':>19s} {majority['pr_auc']:7.3f} {'-':>15s} "
           f"{majority['balanced_accuracy']:7.3f} {majority['macro_f1']:7.3f}")
-    for name in ("post_time", "post_length", "bow_tfidf", "liwc_only", "receptiviti_only", "liwc_receptiviti_all", "bow_plus_liwc_receptiviti"):
+    for name in ("post_time", "post_length", "bow_tfidf", "liwc_only", "receptiviti_only", "liwc_receptiviti_all", "bow_plus_liwc_receptiviti",
+                 "receptiviti_plus_date", "bow_plus_receptiviti_plus_date", "bow_plus_liwc_receptiviti_plus_date"):
         print(table_row(name, results[name]))
 
 
@@ -144,6 +145,12 @@ def main() -> None:
     for name, matrices in author.items():
         results[name] = {"n_features": matrices[0].shape[1], **fit_logistic(matrices, data)}
     results["bow_plus_liwc_receptiviti"] = fit_logistic(words_with_author(words, author["liwc_receptiviti_all"]), data)
+    # the same with the posting date as one more column, for the "post + audience + date" rows of the T5 table
+    time = time_matrices(data)
+    with_date = lambda matrices: tuple(hstack([m, csr_matrix(t)]).tocsr() for m, t in zip(matrices, time))
+    results["receptiviti_plus_date"] = fit_logistic(with_date(author["receptiviti_only"]), data)
+    results["bow_plus_receptiviti_plus_date"] = fit_logistic(with_date(words_with_author(words, author["receptiviti_only"])), data)
+    results["bow_plus_liwc_receptiviti_plus_date"] = fit_logistic(with_date(words_with_author(words, author["liwc_receptiviti_all"])), data)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "baselines.json").write_text(json.dumps(results, indent=1))

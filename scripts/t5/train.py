@@ -18,6 +18,9 @@ Modes:
     post_structured_titles  the post, the counts line, and for each of the OP's last five earlier posts its title and "Delta awarded: Yes/No" (only
                   awards made before the post); needs --config structured_history and --local-data (scripts/t5/build_structured_history.py)
     post_structured  the same and, under each earlier post, the arguments that received a delta ("delta received: 1") and top comments that did not ("0")
+    post_liwc_date  post_liwc and the year of the post as one more number; only --config cmv_malleability_liwc
+    post_history_date  post_history and the year of the post as one number through the small network; only cmv_thread_history,
+                  cmv_thread_own_history
     post_history_chunks  the post and each of the newest --history-items history items are encoded apart by the same ModernBERT
                   (an item cut at --item-length tokens); the item vectors are pooled (--history-pooling mean or attention, a learned
                   weight per item) and joined with the post vector; a post without history gets a learned "no history" vector
@@ -54,7 +57,7 @@ from t5_common import (CURATED_CONFIG, HISTORY_CONFIGS, HUB_CONFIG, LOCAL_CONFIG
                        load_structured_history, load_t5_data, metrics)
 
 MODEL_NAME = "answerdotai/ModernBERT-base"
-FEATURE_MODES = ("post_liwc", "post_counts", "post_counts_date")  # modes whose numbers go through the feature network
+FEATURE_MODES = ("post_liwc", "post_counts", "post_counts_date", "post_liwc_date", "post_history_date")  # modes whose numbers go through the feature network
 Batch = Dict[str, torch.Tensor]  # input_ids, attention_mask, features, labels, positions (+ item_ids, item_mask, item_owner)
 
 
@@ -116,13 +119,19 @@ def prepare_data(args: argparse.Namespace) -> T5Data:
     elif args.config in (*HISTORY_CONFIGS, CURATED_CONFIG):
         history_format = {"post": "none", "post_history": "text", "post_history_chunks": "items", "post_count": "count",
                           "post_curated": "curated", "post_counts": "fusion", "post_counts_date": "fusion_date",
-                          "post_history_counts": "history_counts"}[args.mode]
+                          "post_history_counts": "history_counts", "post_history_date": "text"}[args.mode]
         data = load_history_data(args.config, history_format, args.hub_revision)
     else:
         data = load_t5_data(args.hub_revision)
         scale = fit_scaler(data.train.features, data.feature_names)
         for split in data.splits:
             split.features = scale(split.features).astype(np.float32)
+    if args.mode in ("post_liwc_date", "post_history_date"):  # the year of the post, standardized with the training posts, as one more number
+        years = [split.years().reshape(-1, 1) for split in data.splits]
+        mean, std = years[0].mean(), years[0].std() or 1.0
+        for split, year in zip(data.splits, years):
+            split.features = np.hstack([split.features, (year - mean) / std])
+        data.feature_names = [*data.feature_names, "year"]
     for split in data.splits:
         split.features = split.features.astype(np.float32)
     if args.smoke:
@@ -348,7 +357,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", choices=[HUB_CONFIG, *HISTORY_CONFIGS, CURATED_CONFIG, LOCAL_CONFIG], default=HUB_CONFIG, help="Hub config (default: %(default)s)")
     parser.add_argument("--mode", choices=["post", "post_liwc", "post_history", "post_history_chunks", "post_count", "post_curated",
                                                     "post_counts", "post_counts_date", "post_history_counts",
-                                                    "post_structured_titles", "post_structured"], required=True)
+                                                    "post_structured_titles", "post_structured", "post_liwc_date", "post_history_date"], required=True)
     parser.add_argument("--history-pooling", choices=["mean", "attention"], default="mean", help="post_history_chunks: how the item vectors are pooled")
     parser.add_argument("--history-items", type=int, default=32, help="post_history_chunks: newest history items used per post")
     parser.add_argument("--item-length", type=int, default=256, help="post_history_chunks: tokens per history item")
@@ -370,8 +379,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--keep-last", action="store_true", help="keep the resume checkpoint after the test scoring")
     args = parser.parse_args()
     args.epochs = args.epochs or (1 if args.smoke else 3)
-    if args.mode == "post_liwc" and args.config != HUB_CONFIG:
-        parser.error(f"post_liwc needs --config {HUB_CONFIG}")
+    if args.mode in ("post_liwc", "post_liwc_date") and args.config != HUB_CONFIG:
+        parser.error(f"{args.mode} needs --config {HUB_CONFIG}")
+    if args.mode == "post_history_date" and args.config not in HISTORY_CONFIGS:
+        parser.error(f"post_history_date needs one of {HISTORY_CONFIGS}")
     if args.mode in ("post_history", "post_history_chunks") and args.config not in HISTORY_CONFIGS:
         parser.error(f"post_history needs one of {HISTORY_CONFIGS}")
     if args.mode in ("post_count", "post_curated", "post_counts", "post_counts_date") and args.config != CURATED_CONFIG:
