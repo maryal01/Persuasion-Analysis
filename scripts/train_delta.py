@@ -1,7 +1,23 @@
+"""Fine-tune ModernBERT on a persuasion dataset config of the Hub (T1, T2, RQ2, the CMV thread configs).
+
+Rows are (original, reply, label); configs with pair_id (T1 `cmv`, the vote and case pairs) also report
+pairwise accuracy, and --pairwise trains on the pairs themselves. Every run writes outputs/<run>/ (its name
+says which options differ from the defaults; see run_name) with the final model, the test metrics and the
+validation and test predictions.
+
+Usage (on Gilbreth through jobs/train.sub; --smoke for a 4-step check):
+  python scripts/train_delta.py --dataset-config ddo_switch --audience self --bf16 --push
+  python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16 --save-scores
+  python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16 \
+      --init-from nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_length_matched-pairwise-rev0de2ac2
+  python scripts/train_delta.py --dataset-config cmv_thread_matched --dataset-revision 511ad194da7a68e25f29ee2e6407842292435107 \
+      --max-length 8192 --truncation-side left --bf16 --seed 43 --save-scores --push-branch
+"""
 import argparse
 import glob
 import json
 import os
+import re
 import shutil
 from collections import defaultdict
 
@@ -11,6 +27,7 @@ import torch.nn.functional as F
 from datasets import Dataset, DatasetDict, load_dataset
 from huggingface_hub import HfApi
 from transformers import (
+    AutoConfig,
     AutoModelForSequenceClassification,
     AutoTokenizer,
     DataCollatorWithPadding,
@@ -20,42 +37,96 @@ from transformers import (
     set_seed,
 )
 
+from common.audience import AUDIENCE_SOURCES, add_post_ids, add_profiles
+from common.splits import SPLIT_KINDS, temporal_split
+from common.voter_record import RECORD_KINDS, add_records
+
 DATASET_REPO = "nlp-final-project11/persuasion-datasets"
-MODEL_NAME = "answerdotai/ModernBERT-base" 
-MODEL_REPO = "nlp-final-project11/nlp-project-modernbert"  # --push: the final model goes to branch <run> of this (public) repo
-MAX_LENGTH = 8192  # the most ModernBERT reads
+# Hub branch main holds the current cmv split (by OP) and the same ddo, ddo_switch and ddo_undecided files as
+# branch t1-t2, whose cmv is the earlier split by post. Configs built later sit on other branches or commits.
+DATASET_REVISION = "main"
+MODEL_NAME = "answerdotai/ModernBERT-base"
+# --push: a private repo {MODEL_REPO}-<run>; --push-branch: branch <run> of this public repo
+MODEL_REPO = "nlp-final-project11/nlp-project-modernbert"
+MAX_LENGTH = 4096
 EFFECTIVE_BATCH = 32  # rows (pairs with --pairwise) per optimizer step over all GPUs; gradient accumulation makes up the rest
-BATCH_SIZE = 4  # default rows (pairs) per GPU per forward pass (--batch-size), sized for an 80 GB A100 at 8,192 tokens
+BATCH_SIZE = 4  # default rows (pairs) per GPU per forward pass (--batch-size)
 EPOCHS = 3
 LR = 2e-5
-SEED = 42  # the Trainer's default seed
 SAVE_STEPS = 500  # eval + checkpoint interval; bounds the work lost when a job hits its time limit
+DEFAULT_SEED = 42  # the seed of the first runs; a run with this seed has no -seed<N> in its name
 ID_COLUMNS = ("post_id", "pair_id")  # written next to each score by --save-scores, to line rows up later
+COMMIT = re.compile(r"[0-9a-f]{7,40}")  # a --dataset-revision that names a commit rather than a branch
 
 HF_TOKEN = os.environ.get("HF_TOKEN")
 
 def parse_args():
     ap = argparse.ArgumentParser(description="Fine-tune ModernBERT on a persuasion dataset.")
-    ap.add_argument("--dataset-config", default = "cmv", help="dataset config/subset name (cmv, cmv_thread, ddo_switch, ddo_undecided); omit for default")
-    ap.add_argument("--dataset-revision", default="main",
-                    help="branch or commit of the dataset repo to load, e.g. an older build of a config; a run on "
-                         "a commit is named <config>-rev<first 7 characters> (default: %(default)s)")
-    ap.add_argument("--seed", type=int, default=SEED,
-                    help="seed for the classifier head's initialization, data order and dropout; a run with another "
-                         "seed is named <config>-seed<N> (default: %(default)s)")
-    ap.add_argument("--save-scores", action="store_true",
-                    help="write each validation and test row's score (logit 1 - logit 0) with its label and ids to "
-                         "outputs/<run>/scores-<split>.jsonl, for scripts/combine_scores.py (pushed with the model)")
-    ap.add_argument("--truncation-side", choices=("right", "left"), default="right",
-                    help="which end of an over-long text is cut; left keeps the end of the reply, "
-                         "i.e. the latest comments of a cmv_thread discussion (default: %(default)s)")
+    ap.add_argument("--dataset-config", default = "cmv",
+                    help="dataset config/subset name (cmv, cmv_thread_matched, ddo_switch, ddo_undecided, ...)")
+    ap.add_argument("--dataset-revision", default=DATASET_REVISION,
+                    help="branch or commit of the dataset repo to load, e.g. t1-t2, rq2 or an older build of a "
+                         "config; a run on a commit has -rev<first 7 characters> after the config in its name "
+                         "(default: %(default)s)")
     ap.add_argument("--push", action="store_true",
-                    help=f"upload the final model once, when training ends, to branch <run> of the shared public repo "
-                         f"{MODEL_REPO} (<run> as the output folder: <config>, or <config>-from-<model>); load it "
-                         f"with --init-model {MODEL_REPO}@<run>. Public repos do not count toward the org's private storage")
+                    help=f"push the model to a private repo, {MODEL_REPO}-<run> (the Trainer uploads at every checkpoint)")
+    ap.add_argument("--push-branch", action="store_true",
+                    help=f"upload the final model once, when training ends, to branch <run> of the public repo "
+                         f"{MODEL_REPO}, with its metrics (and scores, with --save-scores); load it as "
+                         f"{MODEL_REPO}@<run>. With --eval-only, only the metrics and scores are uploaded. "
+                         "Prediction files are never uploaded (they can hold voter names)")
     ap.add_argument("--smoke", action="store_true", help="tiny/fast pipeline check")
     ap.add_argument("--bf16", action="store_true", help="train with bf16 mixed precision (default: fp32, as the T1 baseline)")
     ap.add_argument("--freeze", action="store_true", help="freeze the encoder, train only the classifier head (cheap, lower accuracy)")
+    ap.add_argument("--max-length", type=int, default=MAX_LENGTH,
+                    help="tokens read per input; a longer debate is cut at its end (default: %(default)s; "
+                         "ModernBERT reads up to 8192). A run with another limit has -len<N> in its name, "
+                         "before the seed")
+    ap.add_argument("--truncation-side", choices=("right", "left"), default="right",
+                    help="which end of an over-long text is cut; left keeps the end of the reply, "
+                         "i.e. the latest comments of a cmv_thread discussion (default: %(default)s)")
+    ap.add_argument("--seed", type=int, default=DEFAULT_SEED,
+                    help="training seed: the classifier's start weights and the order of the training rows "
+                         "(default: %(default)s). A run with another seed gets -seed<N> at the end of its name: "
+                         "its own outputs/ folder and model repo")
+    ap.add_argument("--split", choices=SPLIT_KINDS, default="random",
+                    help="random = the split by debate that is stored on the Hub; temporal = train on debates "
+                         "through 2015 and test on later ones (DDO configs only; the proposal's robustness check, "
+                         "see scripts/common/splits.py). Such a run has -temporal after the config in its name "
+                         "(default: %(default)s)")
+    ap.add_argument("--audience", choices=AUDIENCE_SOURCES, default="none",
+                    help="write the listener's profile in front of the arguments: self = the labels a DDO voter "
+                         "reported (ddo_users); inferred = the labels the T3 model predicted from their text "
+                         "(ddo_profiles_inferred; for the author of a CMV post in the common format, "
+                         "cmv_profiles_inferred); filled = reported where known, predicted otherwise. CMV rows "
+                         "take inferred only. Such a run is named <config>-audience-<source> (default: %(default)s)")
+    ap.add_argument("--audience-revision", default="main",
+                    help="branch of the dataset repo that holds the profile tables (default: %(default)s)")
+    ap.add_argument("--eval-only", nargs="?", const="", metavar="MODEL",
+                    help="skip training and score the test split with a trained model: a path, a Hub repo, or a "
+                         "branch of one as <repo>@<branch>; without a value, the private repo --push writes for "
+                         "this run. Name the outputs of a model trained on something else with --tag")
+    ap.add_argument("--voter-record", choices=RECORD_KINDS, default="none",
+                    help="write the voter's voting record in front of the debate (DDO configs only): how often their "
+                         "votes in training debates ended in each class; all = every training debate except the "
+                         "row's own, earlier = only debates from earlier years. Not in the project proposal: an "
+                         "extension. Such a run has -record-<kind> in its name (default: %(default)s)")
+    ap.add_argument("--shuffle-audience", action="store_true",
+                    help="control, with --eval-only: every test voter gets another voter's profile and voting record")
+    ap.add_argument("--init-from", metavar="MODEL",
+                    help="start training from this fine-tuned model (a path, a Hub repo, or a branch of one as "
+                         "<repo>@<branch>) instead of the pretrained encoder, e.g. a model trained on CMV before it "
+                         "is trained on DDO, or a vote model before T1. It must have as many classes as the dataset; "
+                         "its class i becomes the dataset's class i (vote pairs' 'higher' -> cmv's 'delta'). Such a "
+                         "run has -init-<model name> in its name (the branch, for <repo>@<branch>), before the seed")
+    ap.add_argument("--tag", metavar="TEXT",
+                    help="appended to the run name as -<TEXT> (before the seed), to keep the outputs of this run apart "
+                         "from another run of the same config, e.g. --eval-only with a model trained on another dataset")
+    ap.add_argument("--pairwise", action="store_true",
+                    help="train on pairs (configs with pair_id: cmv, the vote, case and discussion pairs): each step "
+                         "scores both replies of a pair and the loss pushes the label-1 reply's score above the "
+                         "other's; the best checkpoint is picked by validation pairwise accuracy. The run name "
+                         "has -pairwise after the config")
     ap.add_argument("--batch-size", type=int, default=BATCH_SIZE,
                     help=f"rows per GPU per forward pass; gradient accumulation keeps {EFFECTIVE_BATCH} rows per "
                          "optimizer step for any batch size and GPU count (default: %(default)s)")
@@ -64,49 +135,27 @@ def parse_args():
                     help="stop once the validation metric (AUROC; macro-F1 for 3 classes; pairwise accuracy with "
                          f"--pairwise) has not improved for this many evaluations, {SAVE_STEPS} steps apart; "
                          "0 trains every epoch (default: %(default)s)")
-    ap.add_argument("--pairwise", action="store_true",
-                    help="train on pairs (configs with pair_id: cmv, cmv_vote_pairs, cmv_vote_pairs_all): each step "
-                         "scores both replies of a pair and the loss pushes the label-1 reply's score above the "
-                         "other's; the best checkpoint is picked by validation pairwise accuracy")
-    ap.add_argument("--eval-only", action="store_true",
-                    help="no training: score the test split with --init-model (e.g. the stage-1 vote model on cmv) "
-                         "and print the test metrics; with --push, metrics-test.json (and scores, with --save-scores) "
-                         "go to branch <run> of the shared repo, <run> ending in -eval...; no model is saved")
     ap.add_argument("--gradient-checkpointing", action="store_true",
                     help="recompute activations in the backward pass: less GPU memory, about 30%% slower")
-    ap.add_argument("--init-model", default=None,
-                    help="start from this fine-tuned model instead of ModernBERT-base: a local folder (outputs/<run>), "
-                         "a Hub repo, or a branch of one as <repo>@<branch>, e.g. "
-                         f"{MODEL_REPO}@cmv_vote_pairs_length_matched-pairwise-rev0de2ac2 (what --push writes); the run is named "
-                         "<config>-from-<model> for its output folder and Hub repo")
+    ap.add_argument("--save-scores", action="store_true",
+                    help="also write each validation and test row's score (logit 1 - logit 0) with its label and ids "
+                         "to outputs/<run>/scores-<split>.jsonl, for scripts/combine_scores.py and "
+                         "scripts/vote_runs_report.py (uploaded with --push-branch)")
     ap.add_argument("--print-output-dir", action="store_true",
                     help="print the run's output folder and exit (jobs/train.sub keeps its DONE/FAILED markers there)")
-    return ap.parse_args()
-
-def run_name(args):
-    """<config>, plus -pairwise with --pairwise, -rev<commit> with --dataset-revision, -seed<N> with
-    another --seed and -from-<model> with --init-model, so such a run never resumes from or overwrites
-    the plain run of the same config (locally or on the Hub)."""
-    name = args.dataset_config + ("-pairwise" if args.pairwise else "") + ("-eval" if args.eval_only else "")
-    if args.dataset_revision != "main":
-        name += f"-rev{args.dataset_revision[:7]}"
-    if args.seed != SEED:
-        name += f"-seed{args.seed}"
-    if not args.init_model:
-        return name
-    repo, branch = split_model_ref(args.init_model)
-    model = branch or os.path.basename(repo.rstrip("/")).removeprefix(MODEL_REPO.split("/")[1] + "-")
-    return f"{name}-from-{model}"
-
-def push_run(outputdir, branch, what, only=None):
-    """One commit of outputdir to branch <branch> of MODEL_REPO: everything but checkpoints and job markers
-    (a trained model, its metrics and scores), or only the files matching `only` (an --eval-only run)."""
-    api = HfApi(token=HF_TOKEN)
-    api.create_branch(MODEL_REPO, branch=branch, exist_ok=True)
-    api.upload_folder(folder_path=outputdir, repo_id=MODEL_REPO, revision=branch, allow_patterns=only,
-                      ignore_patterns=["checkpoint-*", "checkpoint-*/**", "DONE", "FAILED", "runs/**"],
-                      commit_message=f"{branch}: {what}")
-    print(f"\nPushed {what} -> https://huggingface.co/{MODEL_REPO}/tree/{branch}")
+    args = ap.parse_args()
+    if args.shuffle_audience and (args.eval_only is None or (args.audience == "none" and args.voter_record == "none")):
+        ap.error("--shuffle-audience needs --eval-only and --audience or --voter-record")
+    if args.init_from and args.eval_only is not None:
+        ap.error("--init-from starts a training run; with --eval-only name the model to score after --eval-only")
+    if args.tag and not re.fullmatch(r"[A-Za-z0-9_.-]+", args.tag):
+        ap.error("--tag may hold letters, digits, '_', '.' and '-' only")
+    if args.push and args.push_branch:
+        ap.error("--push and --push-branch upload to different places; pick one")
+    if args.push_branch and args.eval_only and not args.tag:
+        ap.error("--push-branch with --eval-only MODEL needs a --tag, or the metrics land on the branch of the "
+                 "run that trained on this config")
+    return args
 
 def split_model_ref(ref):
     """'<repo>@<branch>' -> (repo, branch); a local folder or plain repo -> (ref, None)."""
@@ -114,6 +163,40 @@ def split_model_ref(ref):
         repo, branch = ref.rsplit("@", 1)
         return repo, branch
     return ref, None
+
+def model_name(model):
+    """Short name of a fine-tuned model for a run name: the branch of <repo>@<branch>, or else the last part
+    of its path or repo, without the prefix of this project's model repos."""
+    repo, branch = split_model_ref(model)
+    if branch:
+        return branch
+    name = os.path.basename(repo.rstrip("/"))
+    prefix = os.path.basename(MODEL_REPO) + "-"
+    return name[len(prefix):] if name.startswith(prefix) else name
+
+def run_name(args):
+    """Name of the run's outputs/ folder and model repo (or branch): the config, then a part for every option
+    that changes what is trained, so that such a run never resumes from or overwrites another one."""
+    return (args.dataset_config
+            + ("-pairwise" if args.pairwise else "")
+            + (f"-rev{args.dataset_revision[:7]}" if COMMIT.fullmatch(args.dataset_revision) else "")
+            + ("" if args.split == "random" else f"-{args.split}")
+            + ("" if args.audience == "none" else f"-audience-{args.audience}")
+            + ("" if args.voter_record == "none" else f"-record-{args.voter_record}")
+            + ("" if args.max_length == MAX_LENGTH else f"-len{args.max_length}")
+            + (f"-init-{model_name(args.init_from)}" if args.init_from else "")
+            + (f"-{args.tag}" if args.tag else "")
+            + ("" if args.seed == DEFAULT_SEED else f"-seed{args.seed}"))
+
+def push_branch(outputdir, branch, what, only=None):
+    """One commit of outputdir to branch <branch> of MODEL_REPO: everything but checkpoints, job markers and
+    prediction files (a trained model, its metrics and scores), or only the files matching `only`."""
+    api = HfApi(token=HF_TOKEN)
+    api.create_branch(MODEL_REPO, branch=branch, exist_ok=True)
+    api.upload_folder(folder_path=outputdir, repo_id=MODEL_REPO, revision=branch, allow_patterns=only,
+                      ignore_patterns=["checkpoint-*", "checkpoint-*/**", "DONE", "FAILED", "runs/**", "predictions_*"],
+                      commit_message=f"{branch}: {what}")
+    print(f"\nPushed {what} -> https://huggingface.co/{MODEL_REPO}/tree/{branch}")
 
 def binary_auroc(scores, labels):
     """Chance a random positive outscores a random negative (ties count half); nan if a class is absent."""
@@ -124,25 +207,31 @@ def binary_auroc(scores, labels):
     ranks = (np.cumsum(counts) - (counts - 1) / 2)[inverse]  # 1-based ranks, averaged over ties
     return float((ranks[labels == 1].sum() - pos * (pos + 1) / 2) / (pos * neg))
 
+def per_class_scores(preds, labels, n_classes):
+    """(precision, recall, F1) of every class; 0 where a class is never predicted or never present."""
+    per_class = []
+    for c in range(n_classes):
+        tp = int(((preds == c) & (labels == c)).sum())
+        fp = int(((preds == c) & (labels != c)).sum())
+        fn = int(((preds != c) & (labels == c)).sum())
+        prec = tp / (tp + fp) if (tp + fp) else 0.0
+        rec = tp / (tp + fn) if (tp + fn) else 0.0
+        per_class.append((prec, rec, 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0))
+    return per_class
+
 def make_compute_metrics(pair_ids=None):
-    """compute_metrics for the Trainer; with pair_ids (one per evaluated row, in order) it adds pairwise_acc."""
+    """compute_metrics for the Trainer; with pair_ids (one per validation row, in order) it adds pairwise_acc
+    when it scores the validation split."""
     def compute_metrics(eval_pred):
         logits, labels = eval_pred
         logits, labels = np.asarray(logits), np.asarray(labels)
         preds = logits.argmax(-1)
-        per_class = []
-        for c in range(logits.shape[1]):
-            tp = int(((preds == c) & (labels == c)).sum())
-            fp = int(((preds == c) & (labels != c)).sum())
-            fn = int(((preds != c) & (labels == c)).sum())
-            prec = tp / (tp + fp) if (tp + fp) else 0.0
-            rec = tp / (tp + fn) if (tp + fn) else 0.0
-            per_class.append((prec, rec, 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0))
+        per_class = per_class_scores(preds, labels, logits.shape[1])
         metrics = {"accuracy": float((preds == labels).mean()), "macro_f1": float(np.mean([f for _, _, f in per_class]))}
         if logits.shape[1] == 2:  # report the positive class (delta, switched)
             prec, rec, f1 = per_class[1]
             metrics.update(precision=prec, recall=rec, f1=f1, auroc=binary_auroc(logits[:, 1] - logits[:, 0], labels))
-            if pair_ids is not None:
+            if pair_ids is not None and len(pair_ids) == len(labels):
                 metrics["pairwise_acc"] = pairwise_accuracy(logits[:, 1] - logits[:, 0], labels, pair_ids)
         return metrics
     return compute_metrics
@@ -232,11 +321,28 @@ def last_complete_checkpoint(outputdir):
         return None
     return max((os.path.dirname(s) for s in states), key=lambda d: int(d.rsplit("-", 1)[1]))
 
+def class_names(config):
+    return [config.id2label[i] for i in range(config.num_labels)]
+
+def check_classes(model, model_labels, label_names, config):
+    """A fine-tuned model must have as many classes as the dataset; class i keeps its meaning under the
+    dataset's name (e.g. vote pairs' lower/higher -> cmv's nodelta/delta)."""
+    if len(model_labels) != len(label_names):
+        raise SystemExit(f"{model} predicts {model_labels}, but {config} has the classes {label_names}")
+    if model_labels != label_names:
+        print(f"[CLASSES] {model}: " + ", ".join(f"{a} -> {b}" for a, b in zip(model_labels, label_names)))
+
 def main():
     args = parse_args()
+    name = run_name(args)
+    # smoke runs get their own dir so a real run never resumes from a smoke checkpoint
+    outputdir = f"outputs/{name}" + ("-smoke" if args.smoke else "")
     if args.print_output_dir:
-        print(f"outputs/{run_name(args)}")
+        print(outputdir)
         return
+    model_repo = f"{MODEL_REPO}-{name}"
+    evaluate_only = args.eval_only is not None
+
     n_gpus = int(os.environ.get("WORLD_SIZE", 1))  # set by torchrun, one process per GPU
     if not args.smoke and EFFECTIVE_BATCH % (args.batch_size * n_gpus):
         raise SystemExit(f"--batch-size {args.batch_size} x {n_gpus} GPUs does not divide {EFFECTIVE_BATCH}")
@@ -244,18 +350,22 @@ def main():
     max_steps  = 4   if args.smoke else -1
     batch_size = 1   if args.smoke else args.batch_size
     grad_accum = 1   if args.smoke else EFFECTIVE_BATCH // (args.batch_size * n_gpus)
-    max_length = 256 if args.smoke else MAX_LENGTH
+    max_length = 256 if args.smoke else args.max_length
     save_steps = 2   if args.smoke else SAVE_STEPS
     unit = "pairs" if args.pairwise else "rows"
     print(f"[BATCH] {batch_size} per GPU x {n_gpus} GPUs x {grad_accum} accumulation = {batch_size * n_gpus * grad_accum} {unit} per step")
 
     ds = load_dataset(DATASET_REPO, args.dataset_config, revision=args.dataset_revision, token=HF_TOKEN).rename_column("label", "labels")
+    print(f"[DATA] {args.dataset_config} at revision {args.dataset_revision}: " + ", ".join(f"{k} {len(v)}" for k, v in ds.items()))
+    if args.split == "temporal":  # before a smoke run picks its rows, so that it has rows in every part
+        ds = temporal_split(ds)
     if args.smoke:
         ds = DatasetDict({k: v.select(range(32)) for k, v in ds.items()})
-    if args.dataset_revision != "main":
-        print(f"[DATA] {args.dataset_config} at revision {args.dataset_revision}: "
-              + ", ".join(f"{k} {len(v)}" for k, v in ds.items()))
-    row_ids = {k: {c: v[c] for c in ID_COLUMNS if c in v.column_names} for k, v in ds.items() if k != "train"}
+    if args.audience != "none":
+        ds = add_post_ids(ds, DATASET_REPO, args.dataset_revision)  # joint_common: the CMV rows' post ids
+        ds = add_profiles(ds, args.audience, args.shuffle_audience, revision=args.audience_revision)
+    if args.voter_record != "none":  # after the profile, so the input is: resolution, side before, profile, record, debate
+        ds = add_records(ds, args.voter_record, shuffle=args.shuffle_audience)
 
     label_names = ds["train"].features["labels"].names
     counts = np.bincount(list(ds["train"]["labels"]), minlength=len(label_names))
@@ -289,6 +399,9 @@ def main():
         train_set = train_pairs.map(tokenize_pairs, batched=True, remove_columns=["original", "higher", "lower"])
         ds = DatasetDict({k: v for k, v in ds.items() if k != "train"})
     ds = ds.map(tokenize, batched=True, remove_columns=["original", "reply"])
+    # every column that is not model input (ids, voter, label), written next to the predictions below
+    kept = [c for c in ds["test"].column_names if c not in tok.model_input_names]
+    meta = {split: ds[split].select_columns(kept) for split in ("validation", "test")}
     if args.pairwise:
         # the Trainer keeps every column (the pairs' columns are not model inputs), so pass only model inputs
         ds = DatasetDict({k: v.select_columns([c for c in ("input_ids", "attention_mask", "labels") if c in v.column_names])
@@ -296,19 +409,27 @@ def main():
     else:
         train_set = ds["train"]
 
-    # With --init-model the encoder and, when the label count matches, the classifier head carry over; the
-    # head's class 1 then keeps its meaning (cmv_vote_pairs "higher" -> cmv "delta"). Otherwise the head is new.
-    set_seed(args.seed)  # before the model is built, so the seed also sets a new head's initial weights
-    init_repo, init_branch = split_model_ref(args.init_model) if args.init_model else (MODEL_NAME, None)
-    model = AutoModelForSequenceClassification.from_pretrained(
-        init_repo, revision=init_branch, num_labels=len(label_names),
-        id2label=dict(enumerate(label_names)),
-        label2id={n: i for i, n in enumerate(label_names)},
-        ignore_mismatched_sizes=bool(args.init_model),
-        token=HF_TOKEN,
-    )
-    if args.init_model:
-        print(f"[INIT] starting from {args.init_model}")
+    if evaluate_only:
+        source = args.eval_only or model_repo
+        repo, revision = split_model_ref(source)
+        model = AutoModelForSequenceClassification.from_pretrained(repo, revision=revision, token=HF_TOKEN)
+        check_classes(source, class_names(model.config), label_names, args.dataset_config)
+        print(f"[EVAL ONLY] scoring the test split with {source}; nothing is trained")
+    else:
+        # The classifier on top of the encoder starts from random weights, drawn here. The Trainer sets
+        # the seed only when it is built, which is after this, so set it now.
+        set_seed(args.seed)
+        repo, revision = split_model_ref(args.init_from) if args.init_from else (MODEL_NAME, None)
+        if args.init_from:  # a fine-tuned model: its classifier is kept
+            start = AutoConfig.from_pretrained(repo, revision=revision, token=HF_TOKEN)
+            check_classes(args.init_from, class_names(start), label_names, args.dataset_config)
+            print(f"[INIT] training starts from {args.init_from}, not from {MODEL_NAME}")
+        model = AutoModelForSequenceClassification.from_pretrained(
+            repo, revision=revision, num_labels=len(label_names),
+            id2label=dict(enumerate(label_names)),
+            label2id={n: i for i, n in enumerate(label_names)},
+            token=HF_TOKEN,
+        )
 
     if args.freeze:
         for p in model.base_model.parameters():
@@ -320,8 +441,6 @@ def main():
     if args.bf16 and not use_bf16:
         print("[PRECISION] --bf16 requested but this GPU does not support it; using fp32")
     print(f"[PRECISION] {'bf16 mixed precision' if use_bf16 else 'fp32'}")
-    # smoke runs get their own dir so a real run never resumes from a smoke checkpoint
-    outputdir = f"outputs/{run_name(args)}" + ("-smoke" if args.smoke else "")
     targs = TrainingArguments(
         output_dir=outputdir,
         per_device_train_batch_size=batch_size,
@@ -345,8 +464,11 @@ def main():
         remove_unused_columns=not args.pairwise,
         gradient_checkpointing=args.gradient_checkpointing,
         report_to="none",
-        # no Trainer push: it uploads the weights at every checkpoint, and each upload stays in the repo's
-        # history (the org's private storage filled up that way); --push uploads the final model once below
+        push_to_hub=args.push and not args.smoke and not evaluate_only,
+        hub_model_id=model_repo,
+        hub_private_repo=True,  # only applies when the repo is created; change visibility on the Hub
+        # no hub_token: it would be pickled into every checkpoint's training_args.bin and pushed
+        # with the model; the Hub client reads HF_TOKEN from the environment instead
     )
 
     common = dict(
@@ -362,16 +484,14 @@ def main():
     else:
         trainer = Trainer(data_collator=collator, compute_loss_func=weighted_cross_entropy(class_weights), **common)
 
-    if args.eval_only:
-        print(f"[EVAL ONLY] scoring the {args.dataset_config} test split with {args.init_model or MODEL_NAME}, no training")
-    else:
+    if not evaluate_only:
         # Continue a run cut off by a time limit; delete outputs/<run> to start over.
         resume = None if args.smoke else last_complete_checkpoint(outputdir)
         if resume:
             print(f"[RESUME] continuing from {resume}")
         trainer.train(resume_from_checkpoint=resume)
-    if torch.cuda.is_available():  # peak over this process, to size future runs
-        print(f"[VRAM] peak allocated {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB, reserved {torch.cuda.max_memory_reserved() / 2**30:.1f} GiB")
+        if torch.cuda.is_available():  # peak over this process, to size future runs
+            print(f"[VRAM] peak allocated {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB, reserved {torch.cuda.max_memory_reserved() / 2**30:.1f} GiB")
 
     pred = trainer.predict(ds["test"])
     metrics = {k[5:]: v for k, v in pred.metrics.items() if k.startswith("test_")}
@@ -386,36 +506,63 @@ def main():
                 metrics[f"pairwise_acc_{column}={value}"] = pairwise_accuracy(
                     scores[keep], pred.label_ids[keep], [pair_ids["test"][i] for i in keep])
     print("\n=== TEST METRICS ===")
-    for name, v in metrics.items():
-        print(f"  {name:10s}: {v:.4f}" if isinstance(v, float) else f"  {name}: {v}")
+    for metric, v in metrics.items():
+        print(f"  {metric:10s}: {v:.4f}" if isinstance(v, float) else f"  {metric}: {v}")
+    predicted = pred.predictions.argmax(-1)
+    per_class = {}
+    print("  per class (precision, recall, F1, test rows):")
+    for label, (prec, rec, f1) in zip(label_names, per_class_scores(predicted, pred.label_ids, len(label_names))):
+        per_class[label] = {"precision": prec, "recall": rec, "f1": f1, "rows": int((pred.label_ids == label_names.index(label)).sum())}
+        print(f"    {label:10s}: {prec:.4f}  {rec:.4f}  {f1:.4f}  {per_class[label]['rows']}")
+    validation = trainer.predict(ds["validation"])  # every GPU process predicts; one writes the files
+    main_process = trainer.is_world_process_zero()
 
-    if args.save_scores:  # before the push, so the scores are uploaded with the model
-        preds = {"validation": trainer.predict(ds["validation"]), "test": pred}  # every GPU process predicts
-        if trainer.is_world_process_zero():
-            os.makedirs(outputdir, exist_ok=True)
-            for split, p in preds.items():
-                write_scores(os.path.join(outputdir, f"scores-{split}.jsonl"), p.predictions, p.label_ids, row_ids[split])
+    # The model first: if writing the files below fails, a finished model is not lost.
+    if evaluate_only or args.smoke:
+        pass  # nothing to keep
+    elif args.push:
+        trainer.push_to_hub()
+        print(f"\nPushed model -> https://huggingface.co/{model_repo} (private)")
+    else:
+        trainer.save_model(outputdir)
+        tok.save_pretrained(outputdir)
+        print(f"\nSaved model locally -> {outputdir}/" + ("" if args.push_branch else "  (add --push or --push-branch to upload)"))
 
-    if not args.smoke and trainer.is_world_process_zero():  # the test metrics as JSON, uploaded with --push
+    # Scores per row, for paired comparisons between models and for combining a model with other
+    # features (scripts/t1_t2/compare_models.py): every column that is not model input (ids, voter, label)
+    # plus the logits. The validation split is saved too, so that a combination can be fitted without the
+    # test split. The shuffled-profile control gets its own files.
+    if main_process:
+        suffix = "_shuffled" if args.shuffle_audience else ""
         os.makedirs(outputdir, exist_ok=True)
+        for split, p in (("test", pred), ("validation", validation)):
+            meta[split].add_column("logits", p.predictions.tolist()).to_parquet(f"{outputdir}/predictions_{split}{suffix}.parquet")
+        with open(f"{outputdir}/test_metrics{suffix}.json", "w") as fh:
+            json.dump({"run": name, "dataset": {"config": args.dataset_config, "revision": args.dataset_revision},
+                       "split": args.split, "audience": args.audience, "voter_record": args.voter_record,
+                       "shuffled_audience": args.shuffle_audience, "seed": args.seed,
+                       "model": (args.eval_only or model_repo) if evaluate_only else (args.init_from or MODEL_NAME),
+                       "tag": args.tag, "max_length": max_length,
+                       "metrics": metrics, "per_class": per_class}, fh, indent=2)
+        print(f"\nWrote {outputdir}/predictions_test{suffix}.parquet, predictions_validation{suffix}.parquet and test_metrics{suffix}.json")
+        # the flat test metrics and, with --save-scores, one score per row: what --push-branch uploads
         with open(os.path.join(outputdir, "metrics-test.json"), "w") as fh:
             json.dump({k: float(v) if isinstance(v, (float, np.floating, int, np.integer)) else v
                        for k, v in metrics.items()}, fh, indent=2)
+        if args.save_scores:
+            for split, p in (("validation", validation), ("test", pred)):
+                ids = {c: meta[split][c] for c in ID_COLUMNS if c in meta[split].column_names}
+                write_scores(os.path.join(outputdir, f"scores-{split}.jsonl"), p.predictions, p.label_ids, ids)
 
-    if args.eval_only:
-        if args.push and not args.smoke and trainer.is_world_process_zero():
-            push_run(outputdir, run_name(args), "metrics and scores", only=["metrics-test.json", "scores-*.jsonl"])
-        return
-    if not args.smoke:
-        trainer.save_model(outputdir)
-        tok.save_pretrained(outputdir)
-        print(f"\nSaved model locally -> {outputdir}/" + ("" if args.push else "  (add --push to upload)"))
-    if args.push and not args.smoke and trainer.is_world_process_zero():
-        push_run(outputdir, run_name(args), "final model")
-        print(f"(load with --init-model {MODEL_REPO}@{run_name(args)})")
-    # The final (best) model is now in outputdir itself, and on the Hub with --push; the checkpoints
-    # were only for resuming, so free their space (one GPU process deletes them)
-    if not args.smoke and trainer.is_world_process_zero():
+    if args.push_branch and not args.smoke and main_process:
+        if evaluate_only:
+            push_branch(outputdir, name, "metrics and scores", only=["metrics-test.json", "test_metrics.json", "scores-*.jsonl"])
+        else:
+            push_branch(outputdir, name, "final model")
+            print(f"(load with --init-from {MODEL_REPO}@{name})")
+    # The final (best) model is now in outputdir itself (and on the Hub with --push or --push-branch); the
+    # checkpoints were only for resuming, so free their space (one GPU process deletes them)
+    if not evaluate_only and not args.smoke and main_process:
         for checkpoint in glob.glob(os.path.join(outputdir, "checkpoint-*")):
             shutil.rmtree(checkpoint)
         print(f"[CLEANUP] deleted the checkpoints in {outputdir}/")

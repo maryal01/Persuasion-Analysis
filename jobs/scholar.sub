@@ -4,7 +4,7 @@
 # process per GPU via torchrun. Submit from the repo root, with HF_TOKEN exported:
 #   sbatch jobs/scholar.sub cmv
 #   sbatch jobs/scholar.sub ddo_switch --push
-#   sbatch jobs/scholar.sub cmv_thread --truncation-side left --bf16
+#   sbatch jobs/scholar.sub cmv_thread_matched --max-length 8192 --truncation-side left --bf16
 #   sbatch -t 00:30:00 jobs/scholar.sub cmv --smoke        # quick pipeline check
 # Everything after the config name is passed through to scripts/train_delta.py.
 # Scholar's normal QoS caps a job at 4h, so longer runs are chained (see below).
@@ -24,12 +24,15 @@
 #   jid=$(sbatch --parsable jobs/scholar.sub ddo_switch)
 #   for i in 1 2 3; do jid=$(sbatch --parsable --dependency=afterany:$jid jobs/scholar.sub ddo_switch); done
 # If a part crashes, the remaining parts exit immediately too; fix the cause, delete
-# outputs/<run>/FAILED, and resubmit. To start a run over, delete outputs/<run>/. <run> is the
-# config name, or <config>-from-<model> for a run started from another model:
-#   sbatch jobs/scholar.sub cmv_vote_pairs --bf16 --push
-#   sbatch jobs/scholar.sub cmv --bf16 --init-model nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs
-#   (outputs/cmv-from-cmv_vote_pairs/; --push uploads the final model once, to branch <run> of the
-#   shared public repo nlp-final-project11/nlp-project-modernbert, loaded as <repo>@<run>)
+# outputs/<run>/FAILED, and resubmit. To start a run over, delete outputs/<run>/. <run> is named by
+# scripts/train_delta.py (run_name), e.g. <config>-pairwise-len8192-init-<model> for a pairwise run at
+# 8,192 tokens started from another model:
+#   sbatch jobs/scholar.sub cmv_vote_pairs_all --pairwise --max-length 8192 --bf16 --push-branch
+#   sbatch jobs/scholar.sub cmv --pairwise --max-length 8192 --bf16 \
+#       --init-from nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_all-pairwise-len8192
+#   (outputs/cmv-pairwise-len8192-init-cmv_vote_pairs_all-pairwise-len8192/; --push-branch uploads the final
+#   model once, to branch <run> of the shared public repo nlp-final-project11/nlp-project-modernbert,
+#   loaded as <repo>@<run>)
 #SBATCH --job-name=persuasion
 #SBATCH -A scholar
 #SBATCH --partition=gpu
@@ -53,14 +56,14 @@ PY=$RCAC_SCRATCH/persuasion-env/bin/python
 # Markers for chained parts; smoke runs never set or check them.
 #   DONE:   a full run finished, so later parts have nothing to do.
 #   FAILED: a part crashed, so later parts would fail the same way while holding a GPU.
-# A time-limit kill or scancel ends this script outright, so it sets neither.
-# They live in the run's output folder, which train_delta.py names: outputs/<config>, or
-# outputs/<config>-from-<model> with --init-model.
+# A time-limit kill or scancel ends this script outright, so it sets neither. An --eval-only run scores
+# a finished model, so like a smoke run it neither checks nor sets the markers.
+# They live in the run's output folder, which train_delta.py names (--print-output-dir).
 RUN_DIR=$("$PY" scripts/train_delta.py --dataset-config "$CONFIG" "$@" --print-output-dir | tail -n 1)
 DONE=$RUN_DIR/DONE
 FAILED=$RUN_DIR/FAILED
 SMOKE=false
-if [[ " $* " == *" --smoke "* ]]; then
+if [[ " $* " == *" --smoke "* || " $* " == *" --eval-only"* ]]; then
     SMOKE=true
 fi
 

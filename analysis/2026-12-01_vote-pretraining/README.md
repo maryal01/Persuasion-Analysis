@@ -26,7 +26,7 @@ All in `nlp-final-project11/persuasion-datasets` (private). Pairs per split (tra
 | `cmv_discussion_pairs_{top,max,relative}` | `t1-t2` `0f996bf` | 26,078 / 25,996 / 16,263 (13,845 delta in each) | 2,656 / 2,652 / 1,997 | 2,755 / 2,742 / 2,043 | the case pairs with the OP's replies in each case, as `cmv_discussion` (the size match counts the OP's words) |
 
 ### Runs
-`LM` stands for `cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` (the stage-1 model of the second experiment). Each run of the second experiment is a branch of the public model repo [`nlp-final-project11/nlp-project-modernbert`](https://huggingface.co/nlp-final-project11/nlp-project-modernbert) with `metrics-test.json` and `scores-{validation,test}.jsonl`; training runs also hold the model (load with `--init-model nlp-final-project11/nlp-project-modernbert@<branch>`).
+`LM` stands for `cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` (the stage-1 model of the second experiment). Each run of the second experiment is a branch of the public model repo [`nlp-final-project11/nlp-project-modernbert`](https://huggingface.co/nlp-final-project11/nlp-project-modernbert) with `metrics-test.json` and `scores-{validation,test}.jsonl`; training runs also hold the model (load with `--init-from nlp-final-project11/nlp-project-modernbert@<branch>`).
 
 | step | branch | what |
 |---|---|---|
@@ -45,6 +45,8 @@ All in `nlp-final-project11/persuasion-datasets` (private). Pairs per split (tra
 The first experiment's vote model is the private repo `nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise`. Its T1 runs (`cmv`, `cmv-pairwise`, `cmv-pairwise-from-cmv_vote_pairs_all-pairwise`, the `--eval-only` run) were not pushed; they are in `outputs/` on Scholar.
 
 ## Run
+The commands below ran at commit `a783fde` of branch `vote-pretraining`, before it was merged with `main`. There, `train_delta.py` read 8,192 tokens by default and named three options differently: `--init-model` is now `--init-from`, `--eval-only --init-model <model>` is now `--eval-only <model>` (with a `--tag`), and `--push` (to a branch of the public repo) is now `--push-branch`. Run names changed with them (`-from-<model>` is now `-init-<model>`, and `-len8192` is added); `jobs/run_vote_experiments.sh` on `main` uses the new options. To rerun exactly what is reported here, check out `a783fde`.
+
 Datasets (Webis-CMV-20 `threads.jsonl` / `pairs.jsonl` in `cmv/`):
 ```bash
 python scripts/create_dataset.py --sources cmv_vote_pairs_length_matched cmv_case_pairs cmv_discussion cmv_discussion_pairs --hub-branch t1-t2

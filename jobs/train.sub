@@ -3,7 +3,6 @@
 # Slurm job for fine-tuning on Purdue's Gilbreth cluster. Submit from the repo root:
 #   sbatch -A <account> jobs/train.sub cmv
 #   sbatch -A <account> jobs/train.sub ddo_switch --push
-#   sbatch -A <account> jobs/train.sub cmv_thread --truncation-side left --bf16
 #   sbatch -A <account> -q normal -t 12:00:00 jobs/train.sub cmv   # if your account owns GPUs
 # Everything after the config name is passed through to scripts/train_delta.py.
 # Run `slist` to see your accounts; standby (max 4h) works with any account.
@@ -19,12 +18,7 @@
 #   jid=$(sbatch --parsable -A <account> jobs/train.sub ddo_switch)
 #   for i in 1 2 3; do jid=$(sbatch --parsable -A <account> --dependency=afterany:$jid jobs/train.sub ddo_switch); done
 # If a part crashes, the remaining parts exit immediately too; fix the cause, delete
-# outputs/<run>/FAILED, and resubmit. To start a run over, delete outputs/<run>/. <run> is the
-# config name, or <config>-from-<model> for a run started from another model:
-#   sbatch -A <account> jobs/train.sub cmv_vote_pairs --bf16 --push
-#   sbatch -A <account> jobs/train.sub cmv --bf16 --init-model nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs
-#   (outputs/cmv-from-cmv_vote_pairs/; --push uploads the final model once, to branch <run> of the
-#   shared public repo nlp-final-project11/nlp-project-modernbert, loaded as <repo>@<run>)
+# outputs/<config>/FAILED, and resubmit. To start a config over, delete outputs/<config>/.
 #SBATCH --job-name=persuasion
 #SBATCH --partition=a100-80gb
 #SBATCH --qos=standby
@@ -39,41 +33,96 @@ set -euo pipefail
 
 CONFIG=${1:-cmv}
 shift || true
-PY=$RCAC_SCRATCH/persuasion-env/bin/python
+
+# Which script trains this name. t3_profiles is the T3 stance model (scripts/t3/train.py, which writes
+# to outputs/t3_profiles/); every other name is a dataset config of scripts/train_delta.py.
+#   sbatch -A <account> jobs/train.sub t3_profiles --bf16 --push
+# t3_profiles_infer runs that model over every user with text (scripts/t3/infer_profiles.py):
+#   sbatch -A <account> jobs/train.sub t3_profiles_infer --bf16 --push
+# t3_cmv_profiles_infer runs it over the author of every CMV post of the common format
+# (scripts/t3/infer_cmv_profiles.py):
+#   sbatch -A <account> jobs/train.sub t3_cmv_profiles_infer --bf16 --push
+if [[ $CONFIG == t3_profiles ]]; then
+    TRAIN=(scripts/t3/train.py)
+elif [[ $CONFIG == t3_profiles_infer ]]; then
+    TRAIN=(scripts/t3/infer_profiles.py)
+elif [[ $CONFIG == t3_cmv_profiles_infer ]]; then
+    TRAIN=(scripts/t3/infer_cmv_profiles.py)
+else
+    TRAIN=(scripts/train_delta.py --dataset-config "$CONFIG")
+fi
 
 # Markers for chained parts; smoke runs never set or check them.
 #   DONE:   a full run finished, so later parts have nothing to do.
 #   FAILED: a part crashed, so later parts would fail the same way while holding a GPU.
-# A time-limit kill or scancel ends this script outright, so it sets neither.
-# They live in the run's output folder, which train_delta.py names: outputs/<config>, or
-# outputs/<config>-from-<model> with --init-model.
-RUN_DIR=$("$PY" scripts/train_delta.py --dataset-config "$CONFIG" "$@" --print-output-dir | tail -n 1)
-DONE=$RUN_DIR/DONE
-FAILED=$RUN_DIR/FAILED
-SMOKE=false
-if [[ " $* " == *" --smoke "* ]]; then
-    SMOKE=true
-fi
-if ! $SMOKE && [[ -f $DONE ]]; then
-    echo "$CONFIG already finished ($DONE exists); nothing to do."
-    exit 0
-fi
-if ! $SMOKE && [[ -f $FAILED ]]; then
-    echo "An earlier part of this $CONFIG run crashed ($FAILED exists); see its log, fix the cause, delete $FAILED, and resubmit."
-    exit 1
-fi
-
-# scripts/train_delta.py calls login(token=$HF_TOKEN); without it the job blocks on an interactive prompt.
-: "${HF_TOKEN:?export HF_TOKEN in your shell before running sbatch}"
+# A time-limit kill or scancel ends this script outright, so it sets neither. An --eval-only run scores
+# a finished model, so like a smoke run it neither checks nor sets the markers.
+# They live in the run's output folder, outputs/<run>/, which scripts/train_delta.py names (its run_name,
+# printed with --print-output-dir): the config, then a part for every option that changes what is trained,
+# e.g. -pairwise, -rev<commit>, -temporal, -audience-<source>, -record-<kind>, -len<N>, -init-<model>,
+# -<tag> and -seed<N>.
+#   sbatch -A <account> jobs/train.sub ddo_switch --audience self --bf16 --push
+#   sbatch -A <account> jobs/train.sub ddo_switch --audience self --seed 43 --bf16 --push
+#   sbatch -A <account> jobs/train.sub ddo_switch --voter-record all --bf16 --push
+#   sbatch -A <account> jobs/train.sub ddo_switch --split temporal --audience self --bf16 --push
+#   sbatch -A <account> jobs/train.sub ddo_switch --audience self --max-length 8192 --bf16 --push
+#   sbatch -A <account> jobs/train.sub ddo_switch --eval-only --bf16
+#   sbatch -A <account> jobs/train.sub ddo_common --dataset-revision rq2 --init-from outputs/cmv_common --bf16
+#   sbatch -A <account> jobs/train.sub ddo_common --dataset-revision rq2 --eval-only outputs/cmv_common --tag by-cmv_common --bf16
+#   sbatch -A <account> jobs/train.sub cmv_common --dataset-revision rq2 --audience inferred --audience-revision t3 --bf16
+#   sbatch -A <account> jobs/train.sub cmv --pairwise --max-length 8192 --bf16 --save-scores --push-branch
+#   sbatch -A <account> jobs/train.sub cmv_thread_matched --max-length 8192 --truncation-side left --bf16 --seed 43 --save-scores
+# Names starting with t3_ are not dataset configs of scripts/train_delta.py. A T3 training run with
+# another seed has -seed<N> too, as scripts/t3/train.py names it (outputs/t3_profiles-seed<N>/); the
+# two inference scripts write to one fixed folder each, and no other suffix applies to a t3_ name.
+#   sbatch -A <account> jobs/train.sub t3_profiles --seed 43 --bf16 --push
 
 # Home is capped at 25GB, so the env and HF cache live on scratch
 # (run from a clone on scratch too, since checkpoints land in ./outputs/).
 export HF_HOME=$RCAC_SCRATCH/hf_cache
+PY=$RCAC_SCRATCH/persuasion-env/bin/python
+
+if [[ $CONFIG == t3_* ]]; then
+    RUN=$CONFIG
+    previous=
+    for arg in "$@"; do
+        if [[ $arg == --seed=* ]]; then
+            previous=--seed
+            arg=${arg#--seed=}
+        fi
+        if [[ $previous == --seed && $arg != 42 && $CONFIG != t3_*profiles_infer ]]; then
+            RUN=$CONFIG-seed$arg
+        fi
+        previous=$arg
+    done
+    RUN_DIR=outputs/$RUN
+else
+    RUN_DIR=$("$PY" "${TRAIN[@]}" "$@" --print-output-dir | tail -n 1)
+    RUN=${RUN_DIR#outputs/}
+fi
+DONE=$RUN_DIR/DONE
+FAILED=$RUN_DIR/FAILED
+SMOKE=false
+if [[ " $* " == *" --smoke "* || " $* " == *" --eval-only"* ]]; then
+    SMOKE=true
+fi
+if ! $SMOKE && [[ -f $DONE ]]; then
+    echo "$RUN already finished ($DONE exists); nothing to do."
+    exit 0
+fi
+if ! $SMOKE && [[ -f $FAILED ]]; then
+    echo "An earlier part of this $RUN run crashed ($FAILED exists); see its log, fix the cause, delete $FAILED, and resubmit."
+    exit 1
+fi
+
+# The dataset and private model repos need it; the scripts and the Hub client read HF_TOKEN from the
+# environment, so stop here rather than fail partway through.
+: "${HF_TOKEN:?export HF_TOKEN in your shell before running sbatch}"
 
 nvidia-smi
 # Stop rather than hold a GPU while training on CPU (RCAC tracks per-job GPU utilization).
 if ! "$PY" -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 'torch cannot use the GPU')" \
-    || ! "$PY" scripts/train_delta.py --dataset-config "$CONFIG" "$@"; then
+    || ! "$PY" "${TRAIN[@]}" "$@"; then
     if ! $SMOKE; then
         mkdir -p "$(dirname "$FAILED")"
         touch "$FAILED"
