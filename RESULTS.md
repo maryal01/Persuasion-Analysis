@@ -38,17 +38,17 @@ Tan et al. (2016)'s 65.1% is on a different corpus.
 
 Five configurations of `analysis/2026-12-01_vote-pretraining`, seeds 42, 43, 44, ModernBERT-base, `--pairwise` (Bradley-Terry),
 8,192 tokens, bf16, 32 pairs per step, learning rate 2e-5, 3 epochs, best validation pairwise accuracy. Test: 1,074 T1 pairs.
-Mean ± sample standard deviation (ddof=1) over the seeds that have the value (n in the table file). Percent.
+Mean ± sample standard deviation (ddof=1) over the three seeds. Percent.
 
 | Configuration | Test acc. s42 / s43 / s44 | mean ± std | Test AUROC s42 / s43 / s44 | mean ± std |
 |---|---|---|---|---|
-| ModernBERT pairwise baseline | 67.6* / 68.8 / 66.4 | 67.6 ± 1.2 | - / 60.1 / 58.0 | 59.0 ± 1.5 (n=2) |
-| Vote pretraining + T1 | 67.9* / 67.0 / 67.2 | 67.4 ± 0.5 | - / 61.0 / 60.9 | 61.0 ± 0.0 (n=2) |
+| ModernBERT pairwise baseline | 67.3† / 68.8 / 66.4 | 67.5 ± 1.2 | 58.4 / 60.1 / 58.0 | 58.8 ± 1.1 |
+| Vote pretraining + T1 | 66.9† / 67.0 / 67.2 | 67.1 ± 0.1 | 60.0 / 61.0 / 60.9 | 60.6 ± 0.6 |
 | Length-matched vote pretraining + T1 | 68.0 / 68.0 / 67.5 | 67.8 ± 0.3 | 59.6 / 59.3 / 59.4 | 59.4 ± 0.2 |
 | ModernBERT + OP replies | 68.2 / 67.8 / 67.0 | 67.7 ± 0.6 | 60.1 / 59.7 / 61.3 | 60.4 ± 0.8 |
 | Two-stage discussion (top) + T1 with OP replies | 68.6 / 68.1 / 67.5 | 68.1 ± 0.6 | 60.6 / 61.0 / 60.6 | 60.7 ± 0.3 |
 
-- \* Seed 42 of the first two rows is the job-log accuracy; those runs were never pushed, so their seed-42 AUROC and validation numbers do not exist (not estimated).
+- † Seed 42 of the first two rows is a **rerun on 3 December 2026** (checkpoints of the original runs were not pushed and are not available; original job-log accuracies 67.6 and 67.9, not in the statistics). The reruns are not bit-identical to the originals (-0.3 and -1.0 points), a measure of run-to-run noise beyond the seed. With the log accuracies instead, the accuracy means would be 67.6 ± 1.2 and 67.4 ± 0.5, but with AUROC from a different run. AUROC is the one `train_delta.py` computes for every model (row-wise or pairwise): rank AUROC of score = logit1 - logit0 over the 2,148 test rows; checked against sklearn `roc_auc_score` on the saved scores (max difference 1e-16, 12 local runs).
 - All five means lie within 67.4-68.1%, inside one seed's spread (std up to 1.2 points): no configuration is separated from the baseline.
 - Seeds 43/44: local run folders `outputs/<run>-seed43|44` (no `--push`), written by `jobs/run_t1_seeds_local.sh` on 1 GPU each (RTX 6000 Ada, batch 1 x 32 accumulation; seed 42 used 4 x 8 on an A100/A40). No Slurm job ids (local runs, 3 December 2026).
 - Full table with validation accuracy/AUROC per seed: `/data/datasets/tezcanb/nlp_outputs/t1_vote_seeds/table.md` (`scripts/t1_seed_report.py`).

@@ -3,8 +3,10 @@
 Seeds 43 and 44 are read from the local run folders written by jobs/run_t1_seeds_local.sh
 (outputs/<run>/metrics-test.json, scores-{validation,test}.jsonl); seed 42 from the branches of the Hub model
 repo (metrics-test.json, scores-*.jsonl). The two first-experiment runs of seed 42 (`baseline`, `vote_all_t1`)
-were never pushed: their test accuracy is the job-log value from the vote-pretraining README and they have no
-AUROC or validation scores (left empty, not estimated).
+were never pushed and their checkpoints are not available: seed 42 is a rerun of them (local folders
+outputs/cmv-pairwise and outputs/cmv-pairwise-from-cmv_vote_pairs_all-pairwise, run on 3 December 2026). The
+original job-log test accuracies (67.6, 67.9) are kept in `original_log_acc` of summary.json, not in the statistics.
+Without a rerun folder the log accuracy is used and AUROC stays empty (never estimated).
 
 Test metrics are the ones train_delta.py computed (pairwise accuracy, row-level AUROC of score = logit1 - logit0).
 Validation metrics are recomputed from scores-validation.jsonl with the same definitions.
@@ -112,12 +114,16 @@ def main():
             if seed == 42:
                 run = load_run("hub", args.outputs, branch=branch42) if branch42 else None
                 if run is None and log_acc42 is not None:
+                    run = load_run("local", args.outputs, run=template.format(s=seed).replace("-seed{}".format(seed), ""))
+                if run is None and log_acc42 is not None:
                     run = {"test": {"pairwise_acc": log_acc42, "auroc": None}, "validation": None,
                            "note": "test accuracy from the job log (README); run was not pushed"}
             else:
                 run = load_run("local", args.outputs, run=template.format(s=seed))
             per_seed[seed] = run
         summary[key] = {"label": label, "seeds": per_seed}
+        if log_acc42 is not None:
+            summary[key]["original_log_acc"] = log_acc42
 
     os.makedirs(args.out_dir, exist_ok=True)
     json.dump(summary, open(os.path.join(args.out_dir, "summary.json"), "w"), indent=2)
