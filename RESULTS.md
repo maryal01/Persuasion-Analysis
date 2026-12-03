@@ -224,6 +224,61 @@ test users who reported that label.
   on CMV. They vary little: on three labels one class is predicted for 84% to 90% of the posts
   (`analysis/2026-11-28_rq2-profiles/`).
 
+## T4: DDO vote prediction (`ddo_winner_politics`, `ddo_persuaded_religion`)
+
+After Durmus and Cardie (2018): for a voter, which debater do they side with? Task 2 (`ddo_winner_politics`):
+Conservative against Liberal debater, the voter is one of the two, label = the side given more total points
+(1,480 votes; test 152 votes from 55 debates). Task 1 (`ddo_persuaded_religion`): debaters of different
+religions, the voter changed stance, label = the side they ended on (745 votes; test 59 votes). Dataset
+branch `t4`. Five seeds (42 to 46) per row; the full tables, baselines and paired tests are in
+`analysis/2026-11-30_t4-vote-prediction/`.
+
+**Does the debate text improve the prediction beyond what is known about the voter?** Frozen ModernBERT
+embeddings of the Pro and Con turns, heads trained in 5-fold cross-validation grouped by debate on all votes
+(Task 2: 1,480 votes; Task 1: 745); 95% intervals from a bootstrap over debates:
+
+| Model | Task 2 accuracy | Task 2 AUROC | Task 1 accuracy | Task 1 AUROC |
+|---|---|---|---|---|
+| Majority side | 54.5 | 0.500 | 57.6 | 0.500 |
+| User features only (MLP) | 69.4 | 0.756 | 59.1 | 0.613 |
+| Text only | 64.5 | 0.684 | 60.1 | 0.631 |
+| **Text and user features** | **72.8** | **0.783** | **61.6** | **0.662** |
+| Text and user − user only | **+3.4** (0.8 to 6.1), p = 0.012 | +0.027 (0.000 to 0.055), p = 0.052 | +2.6 (−2.1 to 7.2), p = 0.30 | +0.049 (−0.001 to 0.100), p = 0.057 |
+
+- The text adds a small, consistent amount: the sign of the gain is the same in three assignments of debates to
+  folds. Part of it may not be personal: the text alone is 10 points above the majority side on Task 2 because it
+  tells which side tends to win a debate.
+- **Macro-F1** (the proposal's T4 metric; rerun of the main fold assignment, embeddings in fp32 on an Apple GPU, so
+  the neural rows are within about 1 point of the table above): majority 0.353 / 0.365 (Task 2 / Task 1), user
+  features only 0.696 / 0.584, text only 0.630 / 0.587, text and user features **0.726 / 0.618**. Text and user − user
+  only: **+0.030** (0.004 to 0.057), p = 0.023 on Task 2; +0.034 (−0.013 to 0.083), p = 0.16 on Task 1. Baselines and
+  details in `analysis/2026-11-30_t4-vote-prediction/`.
+
+On one held-out split (test split of 152 and 59 votes), mean of five seeds (accuracy / AUROC):
+
+| Model | Task 2 | Task 1 |
+|---|---|---|
+| Majority side | 50.0 / – | 55.9 / – |
+| Ideology match, logistic regression (5-fold CV, not this split) | 69.9 / – | 57.6 / – |
+| ModernBERT, text only | 48.3 / 0.462 | 48.5 / 0.490 |
+| ModernBERT, ideology line written into the text | 47.6 / 0.462 | 50.2 / 0.497 |
+| Voter information only (MLP) | 73.4 / 0.840 | 60.3 / 0.615 |
+| Late fusion: ModernBERT on the debate + MLP on the voter | 74.1 / 0.784 | 47.8 / 0.525 |
+| **Late fusion, Pro and Con encoded apart (shared weights)** | **78.9 / 0.860** | 58.3 / 0.611 |
+| Same, encoder frozen | **79.9 / 0.858** | 46.1 / 0.482 |
+
+- Writing the voter's information into the text gives chance; joining it in front of the classifier gives
+  74 to 79% on Task 2. Encoding the two sides apart is the best variant (AUROC +0.088 over the single
+  encoding, p = 0.029); freezing the encoder costs nothing there (+0.7 points, p = 0.90).
+- The gain of the text over the voter's information alone is +5.9 points on Task 2, with a 95% interval
+  of −2.6 to +15.3 (bootstrap over debates). Task 1 is inconclusive: 59 test votes and large differences
+  between seeds.
+- Rows are selected and split differently from the paper's, and the baselines are cross-validated while the
+  models use one split: not a reproduction (`analysis/2026-11-30_t4-vote-prediction/` for the paper's numbers).
+- Runs: `scripts/train_delta.py` for the text rows and `scripts/t4/train_fusion.py` for the rest, on lab GPU
+  servers; the Task 2 runs of the `user`, `late_bert` and frozen variants on Gilbreth (Slurm jobs 12720894
+  and 12721087). No model was pushed to the Hub.
+
 ## RQ2: transfer between CMV and DDO (`ddo_common`, `cmv_common`, `joint_common`)
 
 Both tasks in one format: the claim, the listener's position before, and the arguments for the other

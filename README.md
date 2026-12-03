@@ -41,6 +41,13 @@ and `edited_utc` null or before it. Apply both conditions: the stored text is th
 later edit can reveal the outcome. Histories are not truncated (21% of posts have more than about
 8,192 tokens of history; 39% have none). Delta symbols are removed from all text.
 
+T4 (which debater does a voter side with, after Durmus and Cardie 2018) has two tasks, built by
+`scripts/t4/build_dataset.py` (Hub branch `t4`, one row per vote, split by debate like T2):
+`ddo_persuaded_religion` (the voter changed stance; label = the side they ended on) and `ddo_winner_politics`
+(Conservative against Liberal debater; label = the side the voter gave more points). Each also exists as
+`<config>_ideology`, with the three ideologies written into `original`. `scripts/t4/train_fusion.py` encodes the
+debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
+
 ## Setup
 
 ```bash
