@@ -37,6 +37,61 @@ ModernBERT's separator, so the model reads `history [SEP] post [SEP] thread`. Wi
 `--truncation-side left` an over-long input loses its oldest history and oldest comments first and
 keeps the post. Comparing it with `cmv_thread_matched` shows what the listener's history adds.
 
+`cmv_thread_own_history` separates the listener from the arguments, on posts whose OP has a history.
+The history holds the OP's earlier posts and their replies in their own threads, each reply after
+the comment it answers (`User: ...` then `OP: ...`), and keeps `Edit:` notes and delta awards, since
+those show when the OP conceded before. The thread holds only the other users' comments. The number
+of those comments (`n_comments`) is matched between the classes. Two more configs have the same rows:
+
+| Config | `original` | `reply` | Comparison |
+|--------|------------|---------|------------|
+| `cmv_thread_own_history` | history `[SEP]` post | other users' comments | |
+| `cmv_thread_own_history_base` | post | other users' comments | vs. the first: what the history adds |
+| `cmv_thread_own_history_replies` | post | thread with the OP's replies | vs. base: what the OP's replies in this thread are worth |
+| `cmv_thread_own_history_top10` | history `[SEP]` post | the 10 highest-scored other users' comments | vs. `cmv_thread_own_history`: does keeping the most visible comments help? |
+| `cmv_thread_own_history_top10_base` | post | the 10 highest-scored other users' comments | vs. `_base` |
+| `cmv_thread_own_history_curated` | curated history `[SEP]` post | other users' comments | vs. `cmv_thread_own_history`: does a chosen history beat the full one? |
+
+The curated history fills what the post and the thread leave of ModernBERT's 8,192 tokens (at least
+2,000 tokens; when the thread is that long, `--truncation-side left` cuts its oldest comments). The
+strongest evidence is last, next to the post: past exchanges (`User: ...` then `OP: ...`, each side
+cut to 1,200 characters), as many as fit, with the OP's delta awards first and then their replies to
+the highest-scored challenges; the titles of their 20 newest earlier posts; and a summary line such as
+`[summary] Earlier posts: 5. Deltas they awarded before: 3 (2 in their own posts).`, counting awards
+anywhere in r/changemyview. Only what was written, confirmed and not edited before the post is used.
+The challenge scores are final ones.
+
+In the two `top10` configs, the training split leaves out delta threads whose delta-earning comment
+is not among the 10, with one no-delta thread of the same comment count for each; validation and test
+keep every post, so their test sets equal those of `_base`. The scores are the final ones, counted
+after the award, so the selection uses part of the outcome: report these runs as an optimistic estimate.
+
+`cmv_vote_pairs` uses votes as auxiliary training for T1. It has the format of `cmv`: two rows per
+pair, both top-level replies to the same post by users other than the OP; `higher` has at least twice
+the other's score although it was written later (so its votes do not come from being seen first, as
+in Stanford's SHP dataset). Up to 2 pairs per post, no reply in two pairs, split by OP as `cmv`. Train
+a model on it, then fine-tune that model on `cmv`.
+
+`cmv_vote_pairs_all` is the larger version, with two kinds of pairs (column `kind`). Both replies of a
+pair answer the same parent: the post, or a comment at any depth of the thread (`top_level` says
+which). Replies of 10 words or fewer are in no pair: they were 3.4% of the rows, mostly questions
+("Source?"), thanks or jokes, and the short ones that won their pair were mostly jokes ("Well... fuck.",
+594 points). Only 0.3% of `cmv` replies are that short. Below the top level, `original` is the post
+followed by the 3 comments above the replies, the one they answer last, each cut to 1,200 characters
+and tagged `[comment by OP]` or `[comment]`, since a deep reply often answers a point made a level or
+two up. Only siblings are compared: they answer the same text and are seen by the same readers, while
+a deeper comment gets fewer votes just for being deeper.
+- `votes`: the rule of `cmv_vote_pairs`, and the higher reply also needs at least 5 points, since in a
+  third of `cmv_vote_pairs` it has 2 points or fewer.
+- `delta`: a reply that earned a confirmed delta against each of its 5 highest-scored siblings by other
+  authors that earned none, so the model also learns that the delta reply beats well-voted replies.
+
+It has two rows per pair, as `cmv`, and is meant for `train_delta.py --pairwise`, which compares the two
+replies of each pair: a reply in several pairs is then several lessons (it beats one sibling and loses
+to another), not a repeated row. The training split keeps every pair, with no reply in more than 20 of
+them so a few giant threads do not dominate (delta pairs are kept first). Validation and test keep up to
+2 vote pairs per post with no reply in two, and every delta pair.
+
 ## Setup
 
 ```bash
@@ -69,6 +124,21 @@ python scripts/create_dataset.py --sources cmv_thread
 
 # thread + listener: cmv_thread_matched with the OP's history in front of the post (three passes, about 6 minutes)
 python scripts/create_dataset.py --sources cmv_thread_history
+
+# listener vs. arguments on posts whose OP has a history: cmv_thread_own_history, _base and _replies
+python scripts/create_dataset.py --sources cmv_thread_own_history
+
+# the same posts with only the 10 highest-scored comments: cmv_thread_own_history_top10 and _top10_base
+python scripts/create_dataset.py --sources cmv_thread_own_history_top10
+
+# the same posts with a short curated history: cmv_thread_own_history_curated (four passes)
+python scripts/create_dataset.py --sources cmv_thread_own_history_curated
+
+# vote pairs for auxiliary T1 training: cmv_vote_pairs (one pass)
+python scripts/create_dataset.py --sources cmv_vote_pairs
+
+# the same with every training pair: cmv_vote_pairs_all (one pass)
+python scripts/create_dataset.py --sources cmv_vote_pairs_all
 ```
 
 ## 2. Fine-tune & publish the model — `scripts/train_delta.py`
