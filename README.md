@@ -152,15 +152,100 @@ python scripts/create_dataset.py --sources cmv_vote_pairs_all
 
 ## 2. Fine-tune & publish the model — `scripts/train_delta.py`
 ```bash
-# train on a config, save model locally
+# train on a config, save the model locally in outputs/<run>/
 python scripts/train_delta.py --dataset-config cmv
 
-# train and push to the private repo nlp-final-project11/nlp-project-modernbert-<config>
+# --push: the Trainer uploads the model to a private repo, nlp-final-project11/nlp-project-modernbert-<run>
 python scripts/train_delta.py --dataset-config ddo_switch --push
+
+# --push-branch: the final model is uploaded once, to branch <run> of the shared public repo
+# nlp-final-project11/nlp-project-modernbert; a later run starts from it with
+# --init-from nlp-final-project11/nlp-project-modernbert@<run>
+python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16 --push-branch
 
 # fast end-to-end pipeline check
 python scripts/train_delta.py --smoke
+
+# CMV thread outcome: keep the end of an over-long discussion instead of its start
+python scripts/train_delta.py --dataset-config cmv_thread_matched --max-length 8192 --truncation-side left --bf16
+
+# pairwise: every vote pair at every depth of a thread plus delta-vs-well-voted pairs, then cmv, both
+# trained on comparisons; compare with the plain pairwise cmv run (outputs/cmv-pairwise-len8192)
+python scripts/train_delta.py --dataset-config cmv_vote_pairs_all --pairwise --max-length 8192 --bf16 --early-stopping 5 --push-branch
+python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16 \
+    --init-from nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_all-pairwise-len8192
+python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16
+
+# score a trained model on a test split without training, e.g. the vote model on T1
+python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --tag eval-vote \
+    --eval-only nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_all-pairwise-len8192
 ```
+The first experiment's vote model was trained before `--push-branch` existed: it is the private repo
+`nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise`. The runs of
+`analysis/2026-12-01_vote-pretraining/` were made at commit `a783fde`, whose options were named
+`--init-model`, `--eval-only` (with `--init-model`) and `--push` (to a branch), with 8,192 tokens by default;
+their Hub branches keep those names (`<config>-pairwise-from-<model>`, `<config>-pairwise-eval-from-<model>`).
+
+`--pairwise` trains on comparisons instead of single rows, as reward models are trained: each step
+scores both replies of a pair (`pair_id`) with the same network, and the loss,
+−log σ(score(label 1) − score(label 0)), is small when the label-1 reply (`delta`, `higher`) scores
+higher. Only the order within a pair matters, so a reply can win one pair and lose another, and a
+reply in several pairs is several lessons. A reply's score is logit 1 − logit 0, the score the test
+ranks by. Validation and test are still scored row by row; the best checkpoint is the one with the
+highest validation pairwise accuracy. `--batch-size` then counts pairs (two texts each), and the run name
+has `-pairwise` after the config. Every test with pairs also reports `pairwise_acc_shorter_won`, the accuracy on
+pairs whose label-1 reply is the shorter one: below 0.5 means the model mostly ranks by length.
+
+Against overfitting, every run evaluates on the validation split every 500 steps and ends on its best
+checkpoint there; `--early-stopping 5` also stops training once five evaluations in a row have not
+improved on it, so a long run does not keep fitting the training replies. Validation and test posts
+come from other OPs than the training posts, so they measure replies the model has not seen.
+
+`--init-from` starts from a fine-tuned model (a local folder, a Hub repo, or a branch of one as
+`<repo>@<branch>`) instead of ModernBERT-base. The run name gets `-init-<model>` (the branch name for
+`<repo>@<branch>`), for its folder in `outputs/` and its Hub repo or branch, so it never resumes from or
+overwrites the plain run. The model must have as many classes as the config; the classifier head
+carries over and its class i becomes the config's class i (`higher` becomes `delta`). Compare it with a
+plain run trained with the same flags. `--eval-only <model>` scores a trained model on the test split
+without training; give such a run a `--tag` when the model was trained on another config, so its
+outputs do not land in the folder (or Hub branch) of the run trained on this one.
+
+Data is loaded from the dataset repo's `main` branch (`--dataset-revision` picks another branch or a
+commit). Its `ddo`, `ddo_switch` and `ddo_undecided` are the same files as on branch `t1-t2`, which
+earlier versions of this script read by default, but its `cmv` config has a different split from
+the `t1-t2` branch's `cmv`, which the first T1 run in `RESULTS.md` used: only 56 of the 578 `t1-t2`
+test posts are `main` test posts, so that run's 66.1% is not comparable with runs on `main`.
+
+`--dataset-revision <commit>` loads a config as it was at an earlier commit of the dataset repo, and the
+run name gets `-rev<first 7 characters>` after the config (a branch name adds nothing). The first `cmv_thread_matched` (commit `a1d18ad55440e3ff6de3878eb8a92f5498d5b7f1`,
+12 Nov to 15 Nov; 30,494 / 3,713 / 3,783 rows) cut each no-delta thread to a turn count drawn at random
+from the delta threads and kept every thread, so no-delta threads ended up shorter (median 12 turns
+against 16). It is the data of the 0.755 AUROC run. The current `cmv_thread_matched` pairs each delta
+thread with one no-delta thread of the same turn count and drops the rest (21,048 / 2,608 / 2,588 rows).
+
+`--seed` sets the classifier head's initialization, the data order and dropout (default 42; another seed
+adds `-seed<N>` to the run name). `--save-scores` writes every validation and test row's score with its
+label and ids to `outputs/<run>/scores-<split>.jsonl`, also uploaded with `--push-branch`.
+`scripts/combine_scores.py` reads those files for several runs of one thread config and reports test
+AUROC for each run, their ensemble, the post date and the thread's shape alone, and the ensemble with
+them, each combination fit on validation, with bootstrap intervals:
+
+```bash
+python scripts/combine_scores.py --dataset-config cmv_thread_matched --dataset-revision a1d18ad55440e3ff6de3878eb8a92f5498d5b7f1 \
+    outputs/cmv_thread_matched-reva1d18ad outputs/cmv_thread_matched-reva1d18ad-seed43 outputs/cmv_thread_matched-reva1d18ad-seed44
+```
+
+Inputs are cut to `--max-length` tokens: 4,096 by default, up to the 8,192 that ModernBERT reads (the T1,
+vote and thread runs use 8,192; another limit adds `-len<N>` to the run name). `cmv_thread` (a post and its whole
+discussion up to the OP's first award attempt) has long inputs: 23% of the threads exceed that.
+`--truncation-side left` cuts the start of the discussion rather than its end, which keeps the
+comment that earned the delta in 97% of delta threads, against 93% with the default; a post longer
+than half the window then loses its start too (10 posts).
+
+Every run writes `outputs/<run>/test_metrics.json` (the run's settings and test metrics),
+`metrics-test.json` (the test metrics alone) and `predictions_{validation,test}.parquet` (every column
+that is not model input, plus the logits). `--push-branch` uploads the model, the two metrics files and
+the `--save-scores` files, never the prediction files (they can hold voter names).
 
 The loss is class-weighted (inverse frequency), and the best checkpoint is chosen
 by validation AUROC (binary configs) or macro-F1 (`ddo_undecided`). Test
@@ -168,13 +253,19 @@ metrics include AUROC for binary configs and, for `cmv`, pairwise accuracy: the
 share of pairs whose delta reply scores higher than its no-delta reply.
 
 Runs save a checkpoint every 500 steps and resume from the newest one in
-`outputs/<config>/`; delete that directory to start over.
+`outputs/<run>/`; delete that directory to start over. At most two checkpoints are kept (the newest
+and the best, about 1.8 GB each), and a finished run deletes them, keeping only its final model.
 
 ## 3. Train on Gilbreth — `jobs/train.sub`
 Clone the repo onto scratch, then create the environment at `$RCAC_SCRATCH/persuasion-env`
 with the `conda` module, as RCAC recommends; the commands are in the header of `jobs/train.sub`.
 That header also shows how to submit, and how to chain several 4-hour standby jobs into
 one longer run.
+
+On Scholar, use `jobs/scholar.sub` the same way (`sbatch jobs/scholar.sub cmv`, no `-A`). It trains
+on both A40s of a node with `torchrun`, one row per GPU per forward pass; `train_delta.py` sets the
+gradient accumulation so every optimizer step still covers 32 rows (`--batch-size` changes the rows
+per GPU).
 
 Rules worth knowing (RCAC policies): run everything heavier than setup through `sbatch`,
 since busy processes on login nodes are killed automatically. Never put tokens in scripts,

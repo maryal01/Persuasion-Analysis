@@ -60,7 +60,7 @@ sbatch jobs/scholar.sub cmv_thread_matched --truncation-side left --bf16 --save-
   --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise
 sbatch jobs/scholar.sub cmv_thread_own_history --truncation-side left --bf16   # and _base, _replies, _curated, _top10_base
 ```
-At the time, `--push` wrote each run to its own private repo `nlp-project-modernbert-<run>`; the current `train_delta.py` writes branches of `nlp-project-modernbert` instead.
+At the time, `train_delta.py` read 8,192 tokens by default and named `--init-from` `--init-model` (run names `-from-<model>`); `--push` wrote each run to its own private repo `nlp-project-modernbert-<run>`, as it still does. With the current script the same runs need `--max-length 8192` and `--init-from`, and their names become `<config>-len8192[-init-<model>]-seed<n>`.
 
 Every number of sections 2-4 (about 10 minutes on one core; downloads the scores and the two configs' validation and test splits):
 ```bash
