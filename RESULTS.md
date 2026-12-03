@@ -248,6 +248,11 @@ embeddings of the Pro and Con turns, heads trained in 5-fold cross-validation gr
 - The text adds a small, consistent amount: the sign of the gain is the same in three assignments of debates to
   folds. Part of it may not be personal: the text alone is 10 points above the majority side on Task 2 because it
   tells which side tends to win a debate.
+- **Macro-F1** (the proposal's T4 metric; rerun of the main fold assignment, embeddings in fp32 on an Apple GPU, so
+  the neural rows are within about 1 point of the table above): majority 0.353 / 0.365 (Task 2 / Task 1), user
+  features only 0.696 / 0.584, text only 0.630 / 0.587, text and user features **0.726 / 0.618**. Text and user − user
+  only: **+0.030** (0.004 to 0.057), p = 0.023 on Task 2; +0.034 (−0.013 to 0.083), p = 0.16 on Task 1. Baselines and
+  details in `analysis/2026-11-30_t4-vote-prediction/`.
 
 On one held-out split (test split of 152 and 59 votes), mean of five seeds (accuracy / AUROC):
 

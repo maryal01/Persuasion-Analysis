@@ -24,6 +24,7 @@ Usage (from the repository root, HF_TOKEN set):
 import argparse
 import json
 import os
+import sys
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -33,6 +34,9 @@ import torch.nn.functional as F
 from datasets import load_dataset
 from sklearn.metrics import roc_auc_score
 from transformers import AutoModel, AutoTokenizer, set_seed
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from compare_fusion import macro_f1  # noqa: E402  (the macro-F1 of scripts/train_delta.py)
 
 DATASET_REPO = "nlp-final-project11/persuasion-datasets"
 MODEL_NAME = "answerdotai/ModernBERT-base"
@@ -172,7 +176,9 @@ def predict(head: Head, variant: str, enc: dict, data: dict, device: str, cache,
 def scores(logits: np.ndarray, labels: np.ndarray) -> Dict[str, float]:
     margin = logits[:, 1] - logits[:, 0]
     both = len(set(labels.tolist())) == 2
-    return {"accuracy": float((logits.argmax(1) == labels).mean()), "auroc": float(roc_auc_score(labels, margin)) if both else float("nan")}
+    predictions = logits.argmax(1)
+    return {"accuracy": float((predictions == labels).mean()), "auroc": float(roc_auc_score(labels, margin)) if both else float("nan"),
+            "macro_f1": macro_f1(predictions, labels)}
 
 
 def parse_args():

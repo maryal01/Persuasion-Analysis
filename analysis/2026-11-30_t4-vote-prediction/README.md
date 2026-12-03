@@ -110,6 +110,37 @@ P − U in the three assignments of debates to folds (accuracy points, AUROC): T
   cannot separate the two; a test would need the voter's information shuffled between votes of the same
   debate.
 
+### Macro-F1 (the proposal's T4 metric), same cross-validation
+
+Rerun on 2026-12-03 of `cv_frozen.py --repeats 1` (the main assignment of debates to folds, five initialisations
+per head), with macro-F1 added: the mean F1 of `pro` and `con` from `per_class_scores` of `scripts/train_delta.py`,
+the macro-F1 of T1 to T3. 95% intervals from a bootstrap over debates. The embeddings of this rerun were computed in
+fp32 on an Apple GPU, not in bf16 on CUDA, so the neural heads differ slightly from the table above: majority and
+logistic regression are identical; U, T and P are within 1.1 accuracy points and 0.012 AUROC of it.
+
+| Model | Task 2 macro-F1 | Task 2 accuracy / AUROC (rerun) | Task 1 macro-F1 | Task 1 accuracy / AUROC (rerun) |
+|---|---|---|---|---|
+| Majority side | 0.353 (0.338–0.367) | 54.5 / 0.500 | 0.365 (0.350–0.380) | 57.6 / 0.500 |
+| Logistic regression, user features | 0.688 (0.659–0.715) | 69.1 / 0.742 | 0.504 (0.468–0.538) | 58.0 / 0.566 |
+| U: MLP on user features | 0.696 (0.667–0.722) | 69.6 / 0.755 | 0.584 (0.547–0.620) | 58.9 / 0.617 |
+| T: text only (Pro/Con embeddings) | 0.630 (0.598–0.663) | 63.4 / 0.688 | 0.587 (0.549–0.623) | 59.2 / 0.638 |
+| **P: text and user features** | **0.726 (0.697–0.753)** | **72.8 / 0.787** | **0.618 (0.582–0.654)** | **62.0 / 0.674** |
+
+| Difference (macro-F1) | Task 2 | p | Task 1 | p |
+|---|---|---|---|---|
+| **P − U** (what the text adds) | **+0.030 (0.004 to 0.057)** | 0.023 | +0.034 (−0.013 to 0.083) | 0.16 |
+| P − T (what the voter adds) | +0.095 (0.061 to 0.129) | 0.0001 | +0.031 (−0.003 to 0.066) | 0.074 |
+| T − majority | +0.277 (0.240 to 0.314) | 0.0001 | +0.221 (0.181 to 0.262) | 0.0001 |
+
+- **Macro-F1 gives the same answer as accuracy.** On Task 2 the text adds 0.030 macro-F1 beyond the voter's
+  information (significant); on Task 1 the gain has the same size and is not significant.
+- **On Task 1, macro-F1 shows what accuracy hides:** logistic regression on the user features has the accuracy of the
+  majority side (58.0 against 57.6) but macro-F1 0.504, because it predicts the majority side for most votes; the
+  ideology match alone predicts only the majority side (macro-F1 0.365, the majority's own; baselines below).
+- The majority side's macro-F1 is about 0.35 by construction (F1 0 on the class it never predicts).
+- In this rerun, P − U in AUROC is +0.032 (p = 0.021) on Task 2 and +0.057 (p = 0.026) on Task 1, against
+  p = 0.052 and 0.057 above: the AUROC gain is borderline and moves across or near p = 0.05 with the embeddings.
+
 ### Models on one held-out split, mean of five seeds (accuracy / AUROC)
 
 | Model | Task 2 politics (152 test votes) | Task 1 religion (59 test votes) |
@@ -159,6 +190,22 @@ Standard deviations over seeds, in accuracy points: on Task 2 from 0.5 (`user`) 
 linguistic: Task 2 (all 1,480 votes) 0.782, Task 1 (all 745 votes) 0.716 (means over folds: 0.785 and 0.724).
 These folds (`GroupKFold`) are not the random assignment of debates to folds of `cv_frozen.py`, so the baselines
 and the frozen-encoder heads are on the same kind of protocol, not paired.
+
+Macro-F1 of the same baselines (mean over folds, like the accuracy; rerun of 2026-12-03, whose accuracies equal the
+table above in every cell):
+
+| | Majority | Ideology match | Similarity | Match + similarity | Linguistic | Match + linguistic | Match + similarity + linguistic |
+|---|---|---|---|---|---|---|---|
+| Task 2, all 1,480 votes | 0.353 | 0.698 | | | 0.610 | 0.724 | |
+| Task 2, 1,300 votes with similarity | 0.351 | 0.719 | 0.709 | 0.726 | 0.615 | 0.731 | **0.749** |
+| Task 2, Politics category (613) | 0.348 | **0.749** | | | 0.585 | 0.730 | |
+| Task 1, all 745 votes | 0.365 | 0.365 | | | 0.620 | **0.644** | |
+| Task 1, 511 votes with similarity | 0.368 | 0.368 | 0.407 | 0.528 | 0.587 | 0.588 | 0.584 |
+| Task 1, Atheist vs Christian only (384) | 0.368 | 0.368 | | | 0.573 | **0.630** | |
+
+Length alone (the token count of each side), accuracy / macro-F1: Task 2 62.4 / 0.603 on all votes, the same
+accuracy as all the linguistic features (62.4 / 0.610); Task 1 63.5 / 0.577. Most of what the linguistic
+features know on Task 2 is the length of the two sides.
 
 The paper (its own selection of debates, 5-fold CV): Task 2 Politics 50.9 majority, 80.4 matching
 political ideology, 80.0 opinion similarity, 59.6 linguistic, 81.8 combined; all categories 51.8, 74.0

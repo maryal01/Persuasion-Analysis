@@ -1,4 +1,4 @@
-"""Paired comparison of T4 models on the test split: accuracy and AUROC with 95% intervals from a bootstrap
+"""Paired comparison of T4 models on the test split: accuracy, AUROC and macro-F1 with 95% intervals from a bootstrap
 over debates (all votes of a debate are drawn together, since they share the debate text), and paired
 differences between models.
 
@@ -16,10 +16,15 @@ Usage (from the repository root):
 """
 import argparse
 import json
+import os
+import sys
 from collections import defaultdict
 from typing import Dict, List, Tuple
 
 import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from train_delta import per_class_scores  # noqa: E402
 
 REPLICATES = 10000
 SEED = 0
@@ -51,8 +56,15 @@ def auroc(scores: np.ndarray, labels: np.ndarray) -> float:
     return float((ranks[labels == 1].sum() - pos * (pos + 1) / 2) / (pos * neg))
 
 
+def macro_f1(predictions: np.ndarray, labels: np.ndarray) -> float:
+    """Mean F1 of pro and con, with `per_class_scores` of scripts/train_delta.py (the macro-F1 of T1 to T3)."""
+    return float(np.mean([f1 for _, _, f1 in per_class_scores(predictions, labels, 2)]))
+
+
 def metrics(scores: np.ndarray, labels: np.ndarray) -> Dict[str, float]:
-    return {"accuracy": float(((scores > 0).astype(int) == labels).mean()), "auroc": auroc(scores, labels)}
+    predictions = (scores > 0).astype(int)
+    return {"accuracy": float((predictions == labels).mean()), "auroc": auroc(scores, labels),
+            "macro_f1": macro_f1(predictions, labels)}
 
 
 def bootstrap_indices(debates: List[str], replicates: int) -> List[np.ndarray]:
@@ -97,18 +109,20 @@ def main():
         point = metrics(scores, labels)
         results["models"][name] = {k: {"value": point[k], "ci95": interval([b[k] for b in boot[name]])} for k in point}
         print(f"{name:20s} accuracy {point['accuracy']:.3f} {tuple(round(x, 3) for x in results['models'][name]['accuracy']['ci95'])}   "
-              f"AUROC {point['auroc']:.3f} {tuple(round(x, 3) for x in results['models'][name]['auroc']['ci95'])}")
+              f"AUROC {point['auroc']:.3f} {tuple(round(x, 3) for x in results['models'][name]['auroc']['ci95'])}   "
+              f"macro-F1 {point['macro_f1']:.3f} {tuple(round(x, 3) for x in results['models'][name]['macro_f1']['ci95'])}")
     for pair in args.compare:
         first, second = pair.split(",")
         entry = {}
-        for key in ("accuracy", "auroc"):
+        for key in ("accuracy", "auroc", "macro_f1"):
             diffs = np.array([a[key] - b[key] for a, b in zip(boot[first], boot[second])])
             value = results["models"][first][key]["value"] - results["models"][second][key]["value"]
             p = max(2 * min(np.mean(diffs <= 0), np.mean(diffs >= 0)), 1 / len(diffs))
             entry[key] = {"difference": value, "ci95": interval(diffs.tolist()), "p": float(min(p, 1.0))}
         results["comparisons"][pair] = entry
         print(f"{first} - {second}: accuracy {entry['accuracy']['difference']:+.3f} {tuple(round(x, 3) for x in entry['accuracy']['ci95'])} "
-              f"p={entry['accuracy']['p']:.4f}   AUROC {entry['auroc']['difference']:+.3f} {tuple(round(x, 3) for x in entry['auroc']['ci95'])} p={entry['auroc']['p']:.4f}")
+              f"p={entry['accuracy']['p']:.4f}   AUROC {entry['auroc']['difference']:+.3f} {tuple(round(x, 3) for x in entry['auroc']['ci95'])} p={entry['auroc']['p']:.4f}   "
+              f"macro-F1 {entry['macro_f1']['difference']:+.3f} {tuple(round(x, 3) for x in entry['macro_f1']['ci95'])} p={entry['macro_f1']['p']:.4f}")
     if args.output:
         with open(args.output, "w") as fh:
             json.dump(results, fh, indent=1)
