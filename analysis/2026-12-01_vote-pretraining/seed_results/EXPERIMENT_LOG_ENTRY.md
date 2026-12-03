@@ -1,4 +1,4 @@
-Copy of the entry in project/docs/EXPERIMENTS.md (that file is not in git).
+Copy of the entries in project/docs/EXPERIMENTS.md (that file is not in git).
 
 ## 2026-12-03 16:20 - T1 vote pretraining: seeds 43 and 44 of five configurations
 
@@ -28,3 +28,32 @@ No configuration is separated from the baseline; seed spread (up to 2.4 points) 
 
 ### Next step
 Commit the worktree branch and push the seed 43/44 metrics and scores to the model repo if the team wants them there (not done).
+
+## 2026-12-03 17:30 - T1 seed 42 rerun for the baseline and vote pretraining + T1 (AUROC recovery)
+
+### Goal
+Recover the missing seed-42 AUROC of `cmv --pairwise` and vote_all + T1; check AUROC consistency; update the three-seed statistics.
+
+### Setup / inputs
+Checkpoints of the original seed-42 runs are not available (not on the Hub: only `...-cmv` row-wise, 4,096 tokens, and the stage-1 vote model; not on this machine; they were on Scholar), so seed 42 was rerun with the flags of the seed 43/44 runs (`nlp_outputs/t1_vote_seeds/run_seed42.sh`, 2 GPUs).
+
+### Command
+`bash /data/datasets/tezcanb/nlp_outputs/t1_vote_seeds/run_seed42.sh`; `python -I scripts/t1_seed_report.py --out-dir /data/datasets/tezcanb/nlp_outputs/t1_vote_seeds`
+
+### Files changed
+`scripts/t1_seed_report.py`, `RESULTS.md`, analysis README, `seed_results/` (summary, table, metrics of the reruns, `run_seed42_reruns.sh`).
+
+### Outputs
+`outputs/cmv-pairwise/`, `outputs/cmv-pairwise-from-cmv_vote_pairs_all-pairwise/` in the worktree.
+
+### Result summary
+Rerun seed 42: baseline acc 67.3 / AUROC 58.4 (log: 67.6); vote+T1 66.9 / 60.0 (log: 67.9). Three-seed: baseline 67.5 ± 1.2 / 58.8 ± 1.1; vote+T1 67.1 ± 0.1 / 60.6 ± 0.6. AUROC checked against sklearn on 12 local runs (max diff 1e-16); same compute_metrics definition for row-wise and pairwise models.
+
+### Errors / issues
+The reruns do not reproduce the original accuracies (-0.3, -1.0), so original and rerun seed-42 values are different runs; the statistics use the reruns. Flags of the originals were reconstructed, so equivalence is unverified. A first doc-update script crashed half way (README not updated) and a partial commit was pushed; fixed in the next commit.
+
+### Interpretation
+Run-to-run noise at a fixed seed is about as large as the differences between configurations; vote pretraining's higher AUROC (+1.8 over the baseline mean) is the only consistent shift, small against std 0.6-1.1 with n=3.
+
+### Next step
+Optional: push the seed 42-44 metrics to the model repo (not done).
