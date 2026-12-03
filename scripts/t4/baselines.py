@@ -17,7 +17,8 @@ accuracy of a model that always predicts the majority label of the debate's own 
 that language features alone can reach on the rows scored.
 
 The AUROC is that of the out-of-fold decision scores pooled over the five folds (also given: the mean over the
-folds); the majority side scores 0.5.
+folds); the majority side scores 0.5. Macro-F1 (the proposal's T4 metric) is the mean over the folds, like the
+accuracy (also given: that of the pooled out-of-fold predictions); the majority side scores at most 0.5.
 
 Subsets scored per config: all rows; the matching category (Religion / Politics, as in the paper's tables);
 the rows with a big-issues similarity; for Task 1 also Atheist-vs-Christian debates only (the paper's example).
@@ -44,6 +45,7 @@ from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_dataset import build  # noqa: E402
+from compare_fusion import macro_f1  # noqa: E402
 
 warnings.filterwarnings("ignore")
 FOLDS = 5
@@ -120,14 +122,16 @@ def fit_score(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, trai
 def cross_validate(blocks: List[str], rows: Dict[str, list], labels: np.ndarray, groups: np.ndarray) -> Dict[str, object]:
     """Accuracy per fold, and the AUROC of the out-of-fold scores pooled over the folds and its mean over folds."""
     pooled = np.zeros(len(labels))
-    accuracies, fold_aurocs = [], []
+    accuracies, fold_aurocs, fold_f1s = [], [], []
     for train, test in GroupKFold(n_splits=FOLDS).split(labels, labels, groups):
         accuracy, scores = fit_score(blocks, rows, labels, train, test)
         accuracies.append(accuracy)
         pooled[test] = scores
         fold_aurocs.append(roc_auc_score(labels[test], scores) if len(set(labels[test])) == 2 else float("nan"))
+        fold_f1s.append(macro_f1((scores > 0).astype(int), labels[test]))
     return {"folds": accuracies, "accuracy": float(np.mean(accuracies)),
-            "auroc": float(roc_auc_score(labels, pooled)), "auroc_fold_mean": float(np.nanmean(fold_aurocs))}
+            "auroc": float(roc_auc_score(labels, pooled)), "auroc_fold_mean": float(np.nanmean(fold_aurocs)),
+            "macro_f1": float(np.mean(fold_f1s)), "macro_f1_pooled": macro_f1((pooled > 0).astype(int), labels)}
 
 
 def subsets(config: str, rows: Dict[str, list]) -> Dict[str, np.ndarray]:
@@ -158,7 +162,8 @@ def run_config(config: str, dsd, results: dict, log: Callable[[str], None], feat
             result = cross_validate(blocks, sub, labels, groups)
             results[f"{config} | {subset} | {feature_set}"] = {"n": len(labels), **result}
             log(f"    {feature_set:16s} accuracy {result['accuracy']:.4f}  AUROC {result['auroc']:.4f} "
-                f"(mean over folds {result['auroc_fold_mean']:.4f})  folds {np.round(result['folds'], 3).tolist()}")
+                f"(mean over folds {result['auroc_fold_mean']:.4f})  macro-F1 {result['macro_f1']:.4f} "
+                f"(pooled {result['macro_f1_pooled']:.4f})  folds {np.round(result['folds'], 3).tolist()}")
 
 
 def main():

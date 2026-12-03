@@ -187,25 +187,27 @@ def main():
     draws = bootstrap_indices(debates, replicates)
     boot = {name: [metrics(s[idx], y[idx]) for idx in draws] for name, s in main_scores.items()}
     results["main"] = {}
-    print("\nmain repeat, pooled out-of-fold scores (accuracy, AUROC with 95% bootstrap intervals over debates):")
+    print("\nmain repeat, pooled out-of-fold scores (accuracy, AUROC, macro-F1 with 95% bootstrap intervals over debates):")
     for name in main_scores:
         point = metrics(main_scores[name], y)
         results["main"][name] = {k: {"value": point[k], "ci95": interval([b[k] for b in boot[name]])} for k in point}
         print(f"  {name:9s} accuracy {point['accuracy']:.3f} {tuple(round(x, 3) for x in results['main'][name]['accuracy']['ci95'])}  "
-              f"AUROC {point['auroc']:.3f} {tuple(round(x, 3) for x in results['main'][name]['auroc']['ci95'])}")
+              f"AUROC {point['auroc']:.3f} {tuple(round(x, 3) for x in results['main'][name]['auroc']['ci95'])}  "
+              f"macro-F1 {point['macro_f1']:.3f} {tuple(round(x, 3) for x in results['main'][name]['macro_f1']['ci95'])}")
     results["differences"] = {}
     for first, second in (("P", "U"), ("P", "LR user"), ("U", "LR user"), ("T", "majority"), ("P", "T")):
         entry = {}
-        for key in ("accuracy", "auroc"):
+        for key in ("accuracy", "auroc", "macro_f1"):
             diffs = np.array([a[key] - b[key] for a, b in zip(boot[first], boot[second])])
             value = results["main"][first][key]["value"] - results["main"][second][key]["value"]
             entry[key] = {"difference": value, "ci95": interval(diffs.tolist()),
                           "p": float(min(max(2 * min(np.mean(diffs <= 0), np.mean(diffs >= 0)), 1 / len(diffs)), 1.0))}
         results["differences"][f"{first} - {second}"] = entry
         print(f"  {first} - {second}: accuracy {entry['accuracy']['difference']:+.3f} {tuple(round(x, 3) for x in entry['accuracy']['ci95'])} "
-              f"p={entry['accuracy']['p']:.4f}   AUROC {entry['auroc']['difference']:+.3f} {tuple(round(x, 3) for x in entry['auroc']['ci95'])} p={entry['auroc']['p']:.4f}")
-    gains = [(r["P"]["accuracy"] - r["U"]["accuracy"], r["P"]["auroc"] - r["U"]["auroc"]) for r in results["repeats"]]
-    print("P - U in every repeat (accuracy, AUROC): " + ", ".join(f"({a:+.3f}, {b:+.3f})" for a, b in gains))
+              f"p={entry['accuracy']['p']:.4f}   AUROC {entry['auroc']['difference']:+.3f} {tuple(round(x, 3) for x in entry['auroc']['ci95'])} p={entry['auroc']['p']:.4f}   "
+              f"macro-F1 {entry['macro_f1']['difference']:+.3f} {tuple(round(x, 3) for x in entry['macro_f1']['ci95'])} p={entry['macro_f1']['p']:.4f}")
+    gains = [tuple(r["P"][k] - r["U"][k] for k in ("accuracy", "auroc", "macro_f1")) for r in results["repeats"]]
+    print("P - U in every repeat (accuracy, AUROC, macro-F1): " + ", ".join(f"({a:+.3f}, {b:+.3f}, {c:+.3f})" for a, b, c in gains))
     if args.output:
         os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
         with open(args.output, "w") as fh:
