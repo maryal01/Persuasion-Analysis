@@ -1,6 +1,6 @@
 # T1: vote pretraining (stage 1 on Reddit votes, stage 2 on cases and discussions, then T1)
 
-**Status:** done. First experiment: November 2026 (`cmv_vote_pairs_all`). Second experiment: queued 30 November, models and metrics pushed 1 December 2026 (25 runs). One seed (42) per run. The report's Table 1 has the first experiment only.
+**Status:** done. First experiment: November 2026 (`cmv_vote_pairs_all`). Second experiment: queued 30 November, models and metrics pushed 1 December 2026 (25 runs). One seed (42) per run, except the five T1 configurations of section 5 (seeds 42, 43, 44). The report's Table 1 has the first experiment only.
 
 ## Goal
 T1 has 8,178 training pairs. Reddit votes give 30 times more. Can a model learn what a convincing reply looks like from votes first, and then do better on T1? Questions:
@@ -163,6 +163,29 @@ The discussion models on T1 with the OP's replies (`cmv_discussion`), without an
 
 - `cmv_discussion` minus `LM` then T1 (plain T1 input): +0.2 [-2.7, +3.2]. Against `cmv-pairwise` of the first experiment (67.6%, not paired): +0.6.
 - In 621 of the 1,074 test pairs (58%) the OP answered neither branch, so both `_op_only` inputs are empty and the model scores exactly 50% there. On the other 453 pairs it reaches 54.5% (about ±4.6). The OP answered only the delta branch in 199 pairs, only the other one in 155, and both in 99. (One-off check on the pushed scores and the `n_op_turns` column; not in `vote_runs_report.py`.)
+
+### 5. Three seeds for the five T1 configurations
+Seeds 43 and 44 were added on 3 December 2026 for the configurations below, reusing the stage-1/stage-2 checkpoints (no pretraining repeated), the same datasets and revisions, and the same settings. Test pairwise accuracy (%) / AUROC (x100); validation numbers per seed are in the table file.
+
+| Configuration | acc. s42 / s43 / s44 | acc. mean ± std | AUROC s42 / s43 / s44 | AUROC mean ± std |
+|---|---|---|---|---|
+| ModernBERT pairwise baseline | 67.3† / 68.8 / 66.4 | 67.5 ± 1.2 | 58.4 / 60.1 / 58.0 | 58.8 ± 1.1 |
+| Vote pretraining + T1 | 66.9† / 67.0 / 67.2 | 67.1 ± 0.1 | 60.0 / 61.0 / 60.9 | 60.6 ± 0.6 |
+| Length-matched vote pretraining + T1 | 68.0 / 68.0 / 67.5 | 67.8 ± 0.3 | 59.6 / 59.3 / 59.4 | 59.4 ± 0.2 |
+| ModernBERT + OP replies | 68.2 / 67.8 / 67.0 | 67.7 ± 0.6 | 60.1 / 59.7 / 61.3 | 60.4 ± 0.8 |
+| Two-stage discussion (top) + T1 with OP replies | 68.6 / 68.1 / 67.5 | 68.1 ± 0.6 | 60.6 / 61.0 / 60.6 | 60.7 ± 0.3 |
+
+- Sample std (ddof=1) over three seeds.
+- † Seed 42 of the first two rows is a **rerun on 3 December 2026** (checkpoints of the original runs were not pushed and are not available; original job-log accuracies 67.6 and 67.9, not in the statistics). The reruns are not bit-identical to the originals (-0.3 and -1.0 points), a measure of run-to-run noise beyond the seed. With the log accuracies instead, the accuracy means would be 67.6 ± 1.2 and 67.4 ± 0.5, but with AUROC from a different run. AUROC is the one `train_delta.py` computes for every model (row-wise or pairwise): rank AUROC of score = logit1 - logit0 over the 2,148 test rows; checked against sklearn `roc_auc_score` on the saved scores (max difference 1e-16, 12 local runs).
+- The spread between seeds (up to 2.4 points for the baseline) is as large as every difference between configurations; the 0.5-point gain of the two-stage model over the baseline in seed 42 is not a reliable effect. The ranking by mean accuracy (two-stage first) is not significant.
+- Deviation from seed 42: 1 pair per forward pass x 32 accumulation on one RTX 6000 Ada instead of 4 x 8 on an A100 (same 32 pairs per step). Baseline and vote+T1 flags are reconstructed (their seed-42 numbers are reruns, see †) (`cmv --pairwise --bf16`), as noted above.
+- Saved in git: `seed_results/` (`summary.json` with test and validation metrics per seed, `table.md`, `metrics/<run>.json` of seeds 43 and 44, `run_progress.log`). Scores and models stay in `outputs/` (not committed).
+- Seed-42 reruns: `seed_results/run_seed42_reruns.sh` (2 GPUs, about 25 min).
+- Run (from the repo root, 4 GPUs, about 1 h 10 min; run folders `outputs/<run>-seed43|44`, logs in `/data/datasets/tezcanb/nlp_outputs/t1_vote_seeds/logs/`):
+```bash
+bash jobs/run_t1_seeds_local.sh
+python -I scripts/t1_seed_report.py --out-dir /data/datasets/tezcanb/nlp_outputs/t1_vote_seeds
+```
 
 ### Summary
 - **Vote pretraining does not raise T1**, with or without length matching: 67.9% and 68.0% after T1 training, against 67.6% for T1 alone. Every model trained on T1 at the end lands at 67.5-68.6%, within one single-run interval.

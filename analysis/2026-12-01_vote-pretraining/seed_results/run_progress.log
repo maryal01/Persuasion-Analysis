@@ -1,0 +1,22 @@
+[2026-12-03T16:20:24Z] gpu 0 start twostage_disc_top_seed43: cmv_discussion --dataset-revision 93294962d28d6570b5f9c863db3c7d03eecd3284 --init-model nlp-final-project11/nlp-project-modernbert@cmv_discussion_pairs_top-pairwise-rev0f996bf-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2 --seed 43
+[2026-12-03T16:20:44Z] gpu 1 start twostage_disc_top_seed44: cmv_discussion --dataset-revision 93294962d28d6570b5f9c863db3c7d03eecd3284 --init-model nlp-final-project11/nlp-project-modernbert@cmv_discussion_pairs_top-pairwise-rev0f996bf-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2 --seed 44
+[2026-12-03T16:21:04Z] gpu 2 start modernbert_op_replies_seed43: cmv_discussion --dataset-revision 93294962d28d6570b5f9c863db3c7d03eecd3284 --seed 43
+[2026-12-03T16:21:24Z] gpu 3 start modernbert_op_replies_seed44: cmv_discussion --dataset-revision 93294962d28d6570b5f9c863db3c7d03eecd3284 --seed 44
+[2026-12-03T16:43:40Z] gpu 0 done  twostage_disc_top_seed43
+[2026-12-03T16:43:40Z] gpu 0 start lm_vote_t1_seed43: cmv --init-model nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_length_matched-pairwise-rev0de2ac2 --seed 43
+[2026-12-03T16:44:32Z] gpu 1 done  twostage_disc_top_seed44
+[2026-12-03T16:44:32Z] gpu 1 start lm_vote_t1_seed44: cmv --init-model nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_length_matched-pairwise-rev0de2ac2 --seed 44
+[2026-12-03T16:44:40Z] gpu 2 done  modernbert_op_replies_seed43
+[2026-12-03T16:44:40Z] gpu 2 start vote_all_t1_seed43: cmv --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise --seed 43
+[2026-12-03T16:45:43Z] gpu 3 done  modernbert_op_replies_seed44
+[2026-12-03T16:45:43Z] gpu 3 start vote_all_t1_seed44: cmv --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise --seed 44
+[2026-12-03T17:04:58Z] gpu 0 done  lm_vote_t1_seed43
+[2026-12-03T17:04:58Z] gpu 0 start baseline_seed43: cmv --seed 43
+[2026-12-03T17:05:53Z] gpu 1 done  lm_vote_t1_seed44
+[2026-12-03T17:05:53Z] gpu 1 start baseline_seed44: cmv --seed 44
+[2026-12-03T17:05:55Z] gpu 2 done  vote_all_t1_seed43
+[2026-12-03T17:07:17Z] gpu 3 done  vote_all_t1_seed44
+[2026-12-03T17:26:06Z] gpu 0 done  baseline_seed43
+[2026-12-03T17:27:26Z] gpu 1 done  baseline_seed44
+all 10 runs finished
+seed 42 reruns finished
