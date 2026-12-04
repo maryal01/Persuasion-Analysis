@@ -42,7 +42,7 @@ All in `nlp-final-project11/persuasion-datasets` (private). Pairs per split (tra
 | 7 | `cmv_discussion-pairwise-rev9329496-from-cmv_discussion_pairs_<label>-...` | ... then T1 with the OP's replies |
 | 8 | `cmv-pairwise-from-LM` | stage 1, then T1 |
 
-The first experiment's vote model is the private repo `nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise`. Its T1 runs (`cmv`, `cmv-pairwise`, `cmv-pairwise-from-cmv_vote_pairs_all-pairwise`, the `--eval-only` run) were not pushed; they are in `outputs/` on Scholar.
+The first experiment's vote model is the private repo `nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise`. Its T1 runs (`cmv`, `cmv-pairwise`, `cmv-pairwise-from-cmv_vote_pairs_all-pairwise`, the `--eval-only` run) were not pushed; they are in `outputs/` on Scholar. The job logs of the vote pretraining and of the two pairwise T1 runs are in `first_experiment_logs/`.
 
 ## Run
 The commands below ran at commit `a783fde` of branch `vote-pretraining`, before it was merged with `main`. There, `train_delta.py` read 8,192 tokens by default and named three options differently: `--init-model` is now `--init-from`, `--eval-only --init-model <model>` is now `--eval-only <model>` (with a `--tag`), and `--push` (to a branch of the public repo) is now `--push-branch`. Run names changed with them (`-from-<model>` is now `-init-<model>`, and `-len8192` is added); `jobs/run_vote_experiments.sh` on `main` uses the new options. To rerun exactly what is reported here, check out `a783fde`.
@@ -100,7 +100,7 @@ python scripts/vote_runs_report.py \
 Pairwise accuracy (%): the share of test pairs whose label-1 reply scores higher (chance 50). *Shorter won*: accuracy on the pairs whose label-1 reply is the shorter one; below 50 means the model mostly ranks by length. On T1 (1,074 pairs from 615 posts) a single run's 95% interval is about ±2.8 points. Paired differences use the same test pairs for both runs, with a 95% interval from 2,000 bootstrap resamples of posts.
 
 ### 1. First experiment: vote pairs as they come (`cmv_vote_pairs_all`)
-From the job logs (these T1 runs were not pushed, so they cannot be recomputed or paired with the runs below).
+From the job logs (these T1 runs were not pushed, so they cannot be recomputed or paired with the runs below). The logs of three of the jobs are in `first_experiment_logs/` (Scholar, 27 November 2026, two A40 GPUs each): 495810 is the vote pretraining, 495819 `cmv-pairwise` and 495817 the vote model then T1. `repro-info.txt` in the same folder has the Slurm record of the three jobs, the saved training settings of the two T1 runs and the git reflog of the clone. Progress bars, terminal control codes and empty lines were removed from the logs; every other line is unchanged, and the unedited files are in the clone on Scholar. The logs of the row-wise run and of the `--eval-only` run are not in the folder.
 
 | model | T1 acc. | T1 shorter won |
 |---|---|---|
@@ -112,6 +112,8 @@ From the job logs (these T1 runs were not pushed, so they cannot be recomputed o
 | vote model, then T1 | 67.9 | 60.1 |
 
 On its own test set (9,693 pairs) the vote model reaches 71.1% (shorter won 23.7%), where the longer reply wins 69.2%: 70.5% on delta pairs (longer reply 70.0%), 72.1% on vote pairs (longer reply 68.0%).
+
+Two of these numbers were recomputed on 4 December 2026 (`analysis/2026-12-03_fill-report-tables/`, last section): an `--eval-only` run of the vote model on another machine gives 58.2 / 22.2 for the row without T1 training (shorter won differs from the log by about one pair; the report uses 22.2), and the longer reply wins 69.2% of the vote test pairs.
 
 ### 2. Length-matched vote pairs (stage 1)
 On the length-matched vote test (3,283 pairs; the longer reply wins 49.9%, measured as `train_delta.py` counts words):
@@ -176,7 +178,7 @@ Seeds 43 and 44 were added on 3 December 2026 for the configurations below, reus
 | Two-stage discussion (top) + T1 with OP replies | 68.6 / 68.1 / 67.5 | 68.1 ± 0.6 | 60.6 / 61.0 / 60.6 | 60.7 ± 0.3 |
 
 - Sample std (ddof=1) over three seeds.
-- † Seed 42 of the first two rows is a **rerun on 3 December 2026** (checkpoints of the original runs were not pushed and are not available; original job-log accuracies 67.6 and 67.9, not in the statistics). The reruns are not bit-identical to the originals (-0.3 and -1.0 points), a measure of run-to-run noise beyond the seed. With the log accuracies instead, the accuracy means would be 67.6 ± 1.2 and 67.4 ± 0.5, but with AUROC from a different run. AUROC is the one `train_delta.py` computes for every model (row-wise or pairwise): rank AUROC of score = logit1 - logit0 over the 2,148 test rows; checked against sklearn `roc_auc_score` on the saved scores (max difference 1e-16, 12 local runs).
+- † Seed 42 of the first two rows is a **rerun on 3 December 2026** (the original runs were not pushed: according to Manish their models are in `outputs/` on Scholar and no test scores were saved, so they cannot be paired with the other runs; original job-log accuracies 67.6 and 67.9 and AUROC 59.5 and 60.6, see `first_experiment_logs/`; not in the statistics). The reruns are not bit-identical to the originals (-0.3 and -1.0 points), a measure of run-to-run noise beyond the seed: the originals ran on two GPUs with code that did not set the seed before building the model. With the log values instead, the accuracy means would be 67.6 ± 1.2 and 67.4 ± 0.5 and the AUROC means 59.2 ± 1.1 and 60.8 ± 0.2. AUROC is the one `train_delta.py` computes for every model (row-wise or pairwise): rank AUROC of score = logit1 - logit0 over the 2,148 test rows; checked against sklearn `roc_auc_score` on the saved scores (max difference 1e-16, 12 local runs).
 - The spread between seeds (up to 2.4 points for the baseline) is as large as every difference between configurations; the 0.5-point gain of the two-stage model over the baseline in seed 42 is not a reliable effect. The ranking by mean accuracy (two-stage first) is not significant.
 - Deviation from seed 42: 1 pair per forward pass x 32 accumulation on one RTX 6000 Ada instead of 4 x 8 on an A100 (same 32 pairs per step). Baseline and vote+T1 flags are reconstructed (their seed-42 numbers are reruns, see †) (`cmv --pairwise --bf16`), as noted above.
 - Saved in git: `seed_results/` (`summary.json` with test and validation metrics per seed, `table.md`, `metrics/<run>.json` of seeds 43 and 44, `run_progress.log`). Scores and models stay in `outputs/` (not committed).
@@ -199,7 +201,7 @@ python -I scripts/t1_seed_report.py --out-dir /data/datasets/tezcanb/nlp_outputs
 - One seed per run. Intervals resample posts; the report resamples OPs, which can give somewhat wider intervals.
 - "No T1 training" means no training on T1's pairs. Stage 1 and stage 2 contain delta pairs (a delta reply or case against its highest-scored rivals of similar size), so these models have seen delta labels, but from other pairs than T1's topic-matched ones and from no T1 validation or test post.
 - The length baselines count words as `train_delta.py` does (whitespace tokens of the reply). The length match of the datasets uses `[A-Za-z0-9']+` words, so on the length-matched splits the longer reply wins 49.6-51.2% here.
-- The first experiment's numbers come from its job logs and the report; the per-kind vote-test numbers come from a later `--eval-only` job. Only its vote model is on the Hub.
+- The first experiment's numbers come from its job logs and the report; the per-kind vote-test numbers come from a later `--eval-only` job. Only its vote model is on the Hub. Three of the job logs are in `first_experiment_logs/`.
 - All 25 branches were uploaded on 1 December 2026 between 15:05 and 15:06 UTC. The job ids were not recorded, so these runs have no rows in `RESULTS.md` yet.
 - The model repo is public: models, metrics and test scores (pair and post ids, labels, scores; no text). `config.json` and `training_args.bin` of every branch were checked for Hugging Face tokens; none found.
 - The dataset builders (`build_cmv_vote_pairs_all`, `build_cmv_case_pairs`, `build_cmv_discussion`, `build_cmv_discussion_pairs`) are in `scripts/create_dataset.py` of a working copy and not committed to this branch yet.

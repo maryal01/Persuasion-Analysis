@@ -1,0 +1,231 @@
+Fri Nov 27 01:08:34 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A40                     Off |   00000000:3B:00.0 Off |                    0 |
+|  0%   43C    P8             29W /  300W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA A40                     Off |   00000000:AF:00.0 Off |                    0 |
+|  0%   43C    P8             29W /  300W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+*****************************************
+Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+*****************************************
+[BATCH] 1 per GPU x 2 GPUs x 16 accumulation = 32 pairs per step
+[BATCH] 1 per GPU x 2 GPUs x 16 accumulation = 32 pairs per step
+[CLASSES] lower=249421 (weight 1.00), higher=249421 (weight 1.00)
+[CLASSES] lower=249421 (weight 1.00), higher=249421 (weight 1.00)
+[PAIRWISE] 249421 training pairs from 498842 rows
+[transformers] ModernBertForSequenceClassification LOAD REPORT from: answerdotai/ModernBERT-base
+Key               | Status     |
+------------------+------------+-
+decoder.bias      | UNEXPECTED |
+classifier.bias   | MISSING    |
+classifier.weight | MISSING    |
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+[PRECISION] bf16 mixed precision
+[transformers] ModernBertForSequenceClassification LOAD REPORT from: answerdotai/ModernBERT-base
+Key               | Status     |
+------------------+------------+-
+decoder.bias      | UNEXPECTED |
+classifier.bias   | MISSING    |
+classifier.weight | MISSING    |
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+[PRECISION] bf16 mixed precision
+[rank0]:[W1127 01:12:45.152152175 reducer.cpp:1529] Warning: find_unused_parameters=True was specified in DDP constructor, but did not find any unused parameters in the forward pass. This flag results in an extra traversal of the autograd graph every iteration,  which can adversely affect performance. If your model indeed never has any unused parameters in the forward pass, consider turning this flag off. Note that this warning may be a false positive if your model has flow control causing later iterations to have unused parameters. (function operator())
+{'loss': '0.5843', 'grad_norm': '5.514', 'learning_rate': '1.998e-05', 'epoch': '0.003207'}
+{'loss': '0.6085', 'grad_norm': '4.956', 'learning_rate': '1.996e-05', 'epoch': '0.006415'}
+{'loss': '0.5911', 'grad_norm': '4.237', 'learning_rate': '1.994e-05', 'epoch': '0.009622'}
+{'loss': '0.5924', 'grad_norm': '2.327', 'learning_rate': '1.992e-05', 'epoch': '0.01283'}
+{'loss': '0.5704', 'grad_norm': '4.964', 'learning_rate': '1.989e-05', 'epoch': '0.01604'}
+{'loss': '0.5863', 'grad_norm': '2.966', 'learning_rate': '1.987e-05', 'epoch': '0.01924'}
+{'loss': '0.5668', 'grad_norm': '4.647', 'learning_rate': '1.985e-05', 'epoch': '0.02245'}
+{'loss': '0.5845', 'grad_norm': '1.713', 'learning_rate': '1.983e-05', 'epoch': '0.02566'}
+{'loss': '0.6005', 'grad_norm': '1.822', 'learning_rate': '1.981e-05', 'epoch': '0.02887'}
+{'loss': '0.6101', 'grad_norm': '1.365', 'learning_rate': '1.979e-05', 'epoch': '0.03207'}
+{'loss': '0.583', 'grad_norm': '2.117', 'learning_rate': '1.977e-05', 'epoch': '0.03528'}
+{'loss': '0.5718', 'grad_norm': '1.771', 'learning_rate': '1.974e-05', 'epoch': '0.03849'}
+{'loss': '0.5353', 'grad_norm': '2.215', 'learning_rate': '1.972e-05', 'epoch': '0.0417'}
+{'loss': '0.563', 'grad_norm': '2.634', 'learning_rate': '1.97e-05', 'epoch': '0.0449'}
+{'loss': '0.5291', 'grad_norm': '7.657', 'learning_rate': '1.968e-05', 'epoch': '0.04811'}
+{'loss': '0.5832', 'grad_norm': '1.837', 'learning_rate': '1.966e-05', 'epoch': '0.05132'}
+{'loss': '0.5625', 'grad_norm': '1.746', 'learning_rate': '1.964e-05', 'epoch': '0.05453'}
+{'loss': '0.5471', 'grad_norm': '4.656', 'learning_rate': '1.962e-05', 'epoch': '0.05773'}
+{'loss': '0.5606', 'grad_norm': '2.096', 'learning_rate': '1.959e-05', 'epoch': '0.06094'}
+{'loss': '0.5476', 'grad_norm': '2.152', 'learning_rate': '1.957e-05', 'epoch': '0.06415'}
+  return func(*args, **kwargs)
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: FutureWarning: `torch.distributed.all_gather_into_tensor` is deprecated. Please use `torch.distributed.all_gather_single` instead.
+  return func(*args, **kwargs)
+{'eval_loss': '0.8657', 'eval_accuracy': '0.5642', 'eval_macro_f1': '0.5297', 'eval_precision': '0.5416', 'eval_recall': '0.8346', 'eval_f1': '0.6569', 'eval_auroc': '0.6195', 'eval_pairwise_acc': '0.7148', 'eval_runtime': '202.4', 'eval_samples_per_second': '93.86', 'eval_steps_per_second': '46.93', 'epoch': '0.06415'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'loss': '0.5451', 'grad_norm': '1.445', 'learning_rate': '1.955e-05', 'epoch': '0.06736'}
+{'loss': '0.5476', 'grad_norm': '2.991', 'learning_rate': '1.953e-05', 'epoch': '0.07056'}
+{'loss': '0.5528', 'grad_norm': '3.523', 'learning_rate': '1.951e-05', 'epoch': '0.07377'}
+{'loss': '0.5761', 'grad_norm': '1.599', 'learning_rate': '1.949e-05', 'epoch': '0.07698'}
+{'loss': '0.536', 'grad_norm': '3.606', 'learning_rate': '1.947e-05', 'epoch': '0.08019'}
+{'loss': '0.5656', 'grad_norm': '2.127', 'learning_rate': '1.944e-05', 'epoch': '0.08339'}
+{'loss': '0.558', 'grad_norm': '13.65', 'learning_rate': '1.942e-05', 'epoch': '0.0866'}
+{'loss': '0.5409', 'grad_norm': '14.36', 'learning_rate': '1.94e-05', 'epoch': '0.08981'}
+{'loss': '0.5177', 'grad_norm': '2.931', 'learning_rate': '1.938e-05', 'epoch': '0.09302'}
+{'loss': '0.5521', 'grad_norm': '2.457', 'learning_rate': '1.936e-05', 'epoch': '0.09622'}
+{'loss': '0.5659', 'grad_norm': '2.239', 'learning_rate': '1.934e-05', 'epoch': '0.09943'}
+{'loss': '0.5366', 'grad_norm': '1.676', 'learning_rate': '1.932e-05', 'epoch': '0.1026'}
+{'loss': '0.5575', 'grad_norm': '1.858', 'learning_rate': '1.93e-05', 'epoch': '0.1058'}
+{'loss': '0.5685', 'grad_norm': '1.876', 'learning_rate': '1.927e-05', 'epoch': '0.1091'}
+{'loss': '0.5354', 'grad_norm': '2.38', 'learning_rate': '1.925e-05', 'epoch': '0.1123'}
+{'loss': '0.5639', 'grad_norm': '3.111', 'learning_rate': '1.923e-05', 'epoch': '0.1155'}
+{'loss': '0.556', 'grad_norm': '1.681', 'learning_rate': '1.921e-05', 'epoch': '0.1187'}
+{'loss': '0.5592', 'grad_norm': '1.882', 'learning_rate': '1.919e-05', 'epoch': '0.1219'}
+{'loss': '0.5392', 'grad_norm': '1.32', 'learning_rate': '1.917e-05', 'epoch': '0.1251'}
+{'loss': '0.512', 'grad_norm': '2.769', 'learning_rate': '1.915e-05', 'epoch': '0.1283'}
+  return func(*args, **kwargs)
+{'eval_loss': '0.9628', 'eval_accuracy': '0.5783', 'eval_macro_f1': '0.5577', 'eval_precision': '0.5547', 'eval_recall': '0.794', 'eval_f1': '0.6531', 'eval_auroc': '0.627', 'eval_pairwise_acc': '0.7119', 'eval_runtime': '214.5', 'eval_samples_per_second': '88.59', 'eval_steps_per_second': '44.3', 'epoch': '0.1283'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'loss': '0.5386', 'grad_norm': '2.103', 'learning_rate': '1.912e-05', 'epoch': '0.1315'}
+{'loss': '0.5464', 'grad_norm': '2.067', 'learning_rate': '1.91e-05', 'epoch': '0.1347'}
+{'loss': '0.5482', 'grad_norm': '2.186', 'learning_rate': '1.908e-05', 'epoch': '0.1379'}
+{'loss': '0.5378', 'grad_norm': '1.928', 'learning_rate': '1.906e-05', 'epoch': '0.1411'}
+{'loss': '0.5518', 'grad_norm': '1.634', 'learning_rate': '1.904e-05', 'epoch': '0.1443'}
+{'loss': '0.5342', 'grad_norm': '1.98', 'learning_rate': '1.902e-05', 'epoch': '0.1475'}
+{'loss': '0.5377', 'grad_norm': '2.054', 'learning_rate': '1.9e-05', 'epoch': '0.1507'}
+{'loss': '0.5475', 'grad_norm': '2.402', 'learning_rate': '1.897e-05', 'epoch': '0.154'}
+{'loss': '0.5222', 'grad_norm': '2.292', 'learning_rate': '1.895e-05', 'epoch': '0.1572'}
+{'loss': '0.5465', 'grad_norm': '4.033', 'learning_rate': '1.893e-05', 'epoch': '0.1604'}
+{'loss': '0.5143', 'grad_norm': '1.814', 'learning_rate': '1.891e-05', 'epoch': '0.1636'}
+{'loss': '0.5285', 'grad_norm': '2.254', 'learning_rate': '1.889e-05', 'epoch': '0.1668'}
+{'loss': '0.5229', 'grad_norm': '2.877', 'learning_rate': '1.887e-05', 'epoch': '0.17'}
+{'loss': '0.5059', 'grad_norm': '3.207', 'learning_rate': '1.885e-05', 'epoch': '0.1732'}
+{'loss': '0.5826', 'grad_norm': '3.271', 'learning_rate': '1.882e-05', 'epoch': '0.1764'}
+{'loss': '0.5393', 'grad_norm': '2.427', 'learning_rate': '1.88e-05', 'epoch': '0.1796'}
+{'loss': '0.5125', 'grad_norm': '1.647', 'learning_rate': '1.878e-05', 'epoch': '0.1828'}
+{'loss': '0.5239', 'grad_norm': '1.699', 'learning_rate': '1.876e-05', 'epoch': '0.186'}
+{'loss': '0.5067', 'grad_norm': '2.17', 'learning_rate': '1.874e-05', 'epoch': '0.1892'}
+{'loss': '0.5467', 'grad_norm': '2.115', 'learning_rate': '1.872e-05', 'epoch': '0.1924'}
+  return func(*args, **kwargs)
+{'eval_loss': '0.8322', 'eval_accuracy': '0.5851', 'eval_macro_f1': '0.576', 'eval_precision': '0.5658', 'eval_recall': '0.7319', 'eval_f1': '0.6382', 'eval_auroc': '0.6194', 'eval_pairwise_acc': '0.7106', 'eval_runtime': '202.3', 'eval_samples_per_second': '93.94', 'eval_steps_per_second': '46.97', 'epoch': '0.1924'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'loss': '0.5011', 'grad_norm': '3.036', 'learning_rate': '1.87e-05', 'epoch': '0.1957'}
+{'loss': '0.5376', 'grad_norm': '4.1', 'learning_rate': '1.868e-05', 'epoch': '0.1989'}
+{'loss': '0.511', 'grad_norm': '4.093', 'learning_rate': '1.865e-05', 'epoch': '0.2021'}
+{'loss': '0.5285', 'grad_norm': '5.253', 'learning_rate': '1.863e-05', 'epoch': '0.2053'}
+{'loss': '0.5276', 'grad_norm': '4.612', 'learning_rate': '1.861e-05', 'epoch': '0.2085'}
+{'loss': '0.5076', 'grad_norm': '2.734', 'learning_rate': '1.859e-05', 'epoch': '0.2117'}
+{'loss': '0.5064', 'grad_norm': '3.13', 'learning_rate': '1.857e-05', 'epoch': '0.2149'}
+{'loss': '0.5161', 'grad_norm': '5.059', 'learning_rate': '1.855e-05', 'epoch': '0.2181'}
+{'loss': '0.536', 'grad_norm': '4.457', 'learning_rate': '1.853e-05', 'epoch': '0.2213'}
+{'loss': '0.5115', 'grad_norm': '3.596', 'learning_rate': '1.85e-05', 'epoch': '0.2245'}
+{'loss': '0.5285', 'grad_norm': '3.297', 'learning_rate': '1.848e-05', 'epoch': '0.2277'}
+{'loss': '0.5181', 'grad_norm': '3.886', 'learning_rate': '1.846e-05', 'epoch': '0.2309'}
+{'loss': '0.5321', 'grad_norm': '2.996', 'learning_rate': '1.844e-05', 'epoch': '0.2341'}
+{'loss': '0.5019', 'grad_norm': '5.074', 'learning_rate': '1.842e-05', 'epoch': '0.2373'}
+{'loss': '0.5156', 'grad_norm': '2.721', 'learning_rate': '1.84e-05', 'epoch': '0.2406'}
+{'loss': '0.5007', 'grad_norm': '4.866', 'learning_rate': '1.838e-05', 'epoch': '0.2438'}
+{'loss': '0.4896', 'grad_norm': '5.439', 'learning_rate': '1.835e-05', 'epoch': '0.247'}
+{'loss': '0.504', 'grad_norm': '2.652', 'learning_rate': '1.833e-05', 'epoch': '0.2502'}
+{'loss': '0.5162', 'grad_norm': '2.699', 'learning_rate': '1.831e-05', 'epoch': '0.2534'}
+{'loss': '0.4956', 'grad_norm': '3.453', 'learning_rate': '1.829e-05', 'epoch': '0.2566'}
+  return func(*args, **kwargs)
+{'eval_loss': '0.9794', 'eval_accuracy': '0.5773', 'eval_macro_f1': '0.5481', 'eval_precision': '0.5512', 'eval_recall': '0.8317', 'eval_f1': '0.663', 'eval_auroc': '0.6325', 'eval_pairwise_acc': '0.7005', 'eval_runtime': '203', 'eval_samples_per_second': '93.6', 'eval_steps_per_second': '46.8', 'epoch': '0.2566'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'loss': '0.5015', 'grad_norm': '2.898', 'learning_rate': '1.827e-05', 'epoch': '0.2598'}
+{'loss': '0.515', 'grad_norm': '3.744', 'learning_rate': '1.825e-05', 'epoch': '0.263'}
+{'loss': '0.5391', 'grad_norm': '2.674', 'learning_rate': '1.823e-05', 'epoch': '0.2662'}
+{'loss': '0.4937', 'grad_norm': '8.289', 'learning_rate': '1.82e-05', 'epoch': '0.2694'}
+{'loss': '0.5022', 'grad_norm': '3.291', 'learning_rate': '1.818e-05', 'epoch': '0.2726'}
+{'loss': '0.5039', 'grad_norm': '3.781', 'learning_rate': '1.816e-05', 'epoch': '0.2758'}
+{'loss': '0.5141', 'grad_norm': '3.274', 'learning_rate': '1.814e-05', 'epoch': '0.279'}
+{'loss': '0.4931', 'grad_norm': '2.543', 'learning_rate': '1.812e-05', 'epoch': '0.2823'}
+{'loss': '0.508', 'grad_norm': '3.065', 'learning_rate': '1.81e-05', 'epoch': '0.2855'}
+{'loss': '0.5029', 'grad_norm': '3.074', 'learning_rate': '1.808e-05', 'epoch': '0.2887'}
+{'loss': '0.504', 'grad_norm': '6.443', 'learning_rate': '1.806e-05', 'epoch': '0.2919'}
+{'loss': '0.5133', 'grad_norm': '4.454', 'learning_rate': '1.803e-05', 'epoch': '0.2951'}
+{'loss': '0.4979', 'grad_norm': '3.655', 'learning_rate': '1.801e-05', 'epoch': '0.2983'}
+{'loss': '0.4985', 'grad_norm': '5.639', 'learning_rate': '1.799e-05', 'epoch': '0.3015'}
+{'loss': '0.4938', 'grad_norm': '3.747', 'learning_rate': '1.797e-05', 'epoch': '0.3047'}
+{'loss': '0.4764', 'grad_norm': '2.944', 'learning_rate': '1.795e-05', 'epoch': '0.3079'}
+{'loss': '0.5079', 'grad_norm': '3.548', 'learning_rate': '1.793e-05', 'epoch': '0.3111'}
+{'loss': '0.4815', 'grad_norm': '8.091', 'learning_rate': '1.791e-05', 'epoch': '0.3143'}
+{'loss': '0.5056', 'grad_norm': '3.764', 'learning_rate': '1.788e-05', 'epoch': '0.3175'}
+{'loss': '0.4814', 'grad_norm': '3.381', 'learning_rate': '1.786e-05', 'epoch': '0.3207'}
+  return func(*args, **kwargs)
+{'eval_loss': '0.8323', 'eval_accuracy': '0.5866', 'eval_macro_f1': '0.5865', 'eval_precision': '0.5841', 'eval_recall': '0.6017', 'eval_f1': '0.5928', 'eval_auroc': '0.6252', 'eval_pairwise_acc': '0.7', 'eval_runtime': '203', 'eval_samples_per_second': '93.59', 'eval_steps_per_second': '46.8', 'epoch': '0.3207'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'loss': '0.483', 'grad_norm': '3.947', 'learning_rate': '1.784e-05', 'epoch': '0.3239'}
+{'loss': '0.4552', 'grad_norm': '4.522', 'learning_rate': '1.782e-05', 'epoch': '0.3272'}
+{'loss': '0.4724', 'grad_norm': '3.539', 'learning_rate': '1.78e-05', 'epoch': '0.3304'}
+{'loss': '0.4574', 'grad_norm': '4.405', 'learning_rate': '1.778e-05', 'epoch': '0.3336'}
+{'loss': '0.4802', 'grad_norm': '4.765', 'learning_rate': '1.776e-05', 'epoch': '0.3368'}
+{'loss': '0.4828', 'grad_norm': '3.496', 'learning_rate': '1.773e-05', 'epoch': '0.34'}
+{'loss': '0.4875', 'grad_norm': '5.285', 'learning_rate': '1.771e-05', 'epoch': '0.3432'}
+{'loss': '0.5117', 'grad_norm': '3.203', 'learning_rate': '1.769e-05', 'epoch': '0.3464'}
+{'loss': '0.4788', 'grad_norm': '3.257', 'learning_rate': '1.767e-05', 'epoch': '0.3496'}
+{'loss': '0.4706', 'grad_norm': '6.864', 'learning_rate': '1.765e-05', 'epoch': '0.3528'}
+{'loss': '0.5083', 'grad_norm': '4.361', 'learning_rate': '1.763e-05', 'epoch': '0.356'}
+{'loss': '0.4757', 'grad_norm': '3.946', 'learning_rate': '1.761e-05', 'epoch': '0.3592'}
+{'loss': '0.4742', 'grad_norm': '3.776', 'learning_rate': '1.758e-05', 'epoch': '0.3624'}
+{'loss': '0.5271', 'grad_norm': '5.306', 'learning_rate': '1.756e-05', 'epoch': '0.3656'}
+{'loss': '0.4726', 'grad_norm': '4.479', 'learning_rate': '1.754e-05', 'epoch': '0.3689'}
+{'loss': '0.4468', 'grad_norm': '4.111', 'learning_rate': '1.752e-05', 'epoch': '0.3721'}
+{'loss': '0.4814', 'grad_norm': '3.962', 'learning_rate': '1.75e-05', 'epoch': '0.3753'}
+{'loss': '0.4746', 'grad_norm': '4.003', 'learning_rate': '1.748e-05', 'epoch': '0.3785'}
+{'loss': '0.4831', 'grad_norm': '4.097', 'learning_rate': '1.746e-05', 'epoch': '0.3817'}
+{'loss': '0.4608', 'grad_norm': '6.602', 'learning_rate': '1.744e-05', 'epoch': '0.3849'}
+  return func(*args, **kwargs)
+{'eval_loss': '1.02', 'eval_accuracy': '0.5732', 'eval_macro_f1': '0.5391', 'eval_precision': '0.5474', 'eval_recall': '0.8454', 'eval_f1': '0.6645', 'eval_auroc': '0.6273', 'eval_pairwise_acc': '0.7069', 'eval_runtime': '203.2', 'eval_samples_per_second': '93.53', 'eval_steps_per_second': '46.76', 'epoch': '0.3849'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'train_runtime': '5295', 'train_samples_per_second': '18.13', 'train_steps_per_second': '0.567', 'train_loss': '0.5255', 'epoch': '0.3849'}
+[VRAM] peak allocated 13.0 GiB, reserved 19.5 GiB
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: FutureWarning: `torch.distributed.all_gather_into_tensor` is deprecated. Please use `torch.distributed.all_gather_single` instead.
+  return func(*args, **kwargs)
+=== TEST METRICS ===
+  loss      : 0.9136
+  accuracy  : 0.5585
+  macro_f1  : 0.5152
+  precision : 0.5366
+  recall    : 0.8574
+  f1        : 0.6601
+  auroc     : 0.6143
+  pairwise_acc: 0.7111
+  runtime   : 217.8921
+  samples_per_second: 88.9710
+  steps_per_second: 44.4850
+  pairwise_acc_shorter_won: 0.2368
+Pushed model -> https://huggingface.co/nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise (private)
+=== TEST METRICS ===
+  loss      : 0.9136
+  accuracy  : 0.5585
+  macro_f1  : 0.5152
+  precision : 0.5366
+  recall    : 0.8574
+  f1        : 0.6601
+  auroc     : 0.6143
+  pairwise_acc: 0.7111
+  runtime   : 211.0200
+  samples_per_second: 91.8680
+  steps_per_second: 45.9340
+  pairwise_acc_shorter_won: 0.2368
+Pushed model -> https://huggingface.co/nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise (private)
+[CLEANUP] deleted the checkpoints in outputs/cmv_vote_pairs_all-pairwise/
