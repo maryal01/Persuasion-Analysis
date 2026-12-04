@@ -34,8 +34,8 @@ python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise
 ```
 
 Step 2 ranks the second reply first. Step 3 prints the pairwise accuracy on the 1,074 test pairs (the share
-of pairs whose delta reply scores higher than its no-delta reply): 0.682, against 0.680 when the training run
-scored the test in bf16 on a GPU. Without a CUDA GPU it takes about half an hour (25 minutes on an Apple M-series
+of pairs whose delta reply scores higher than its no-delta reply): about 0.68, to the third decimal depending on the device: 0.682 on a CPU, 0.684 in fp32 on an RTX 6000 Ada, 0.680 when the training run scored the test in bf16 on a GPU.
+Without a CUDA GPU it takes about half an hour (25 minutes on an Apple M-series
 laptop); `--limit 200` gives a quick look. Its row accuracy (0.500) means nothing for a pairwise model: such a model only ranks the two replies of a
 pair, so its probabilities are not calibrated (here every test reply gets P(delta) > 0.5). The `cmv` built in step 3 is
 identical, row for row, to the `cmv` config on the Hub. A model trained in step 4 is saved in `outputs/<run>/`
@@ -62,6 +62,79 @@ Beyond the quick start:
   | `cmv_discussion-pairwise-rev9329496` | T1 with the OP's replies put back (`--sources cmv_discussion`) | 0.682 on `cmv_discussion` |
 - **Results** of every run are in `RESULTS.md`, and each analysis is in `analysis/<date>_<name>/README.md` with
   its exact commands. Section 3 has the Slurm job files the project trained with.
+
+## Reproducing the report's tables
+
+Run from the repository root in the environment of `setup.sh`. **public**: no token, any machine; **token**:
+`export HF_TOKEN=...` with access to the org's private dataset and model repos; **GPU**: one GPU with 48 GB unless
+stated; **DDO**: `ddo/debates.json` and `ddo/users.json` of the DDO corpus, which `setup.sh` does not download. The
+numbers of every run the report uses are in `RESULTS.md`, and each analysis folder has its exact commands and its
+Slurm job ids. The training commands are the ones the runs used; the analysis READMEs submit the same commands with
+`sbatch jobs/train.sub` (section 3). Everything marked "S" is run for seeds 42, 43 and 44, and the table reports the
+mean and the sample standard deviation.
+
+**T1, reply ranking** (Table "T1 results")
+
+| Rows | Command | Needs |
+|---|---|---|
+| LR (reply timing) | `python scripts/t1_t2/timing_baseline.py --pairs cmv/pairs.jsonl` (pairwise accuracy 65.5%, AUROC 0.650, about 15 s) | public |
+| Longer reply wins | `python scripts/vote_runs_report.py --baseline cmv@main` | token |
+| MB (text), MB (text + profile) | `python scripts/train_delta.py --dataset-config cmv_common --dataset-revision rq2 --bf16 --seed S`, and the same with `--audience inferred`; see `analysis/2026-11-20_rq2-transfer/`, `analysis/2026-11-28_rq2-profiles/` | token, GPU |
+| Pairwise training block (five rows) | the commands below, then `scripts/t1_seed_report.py` | token, GPU |
+
+The pairwise block fine-tunes ModernBERT-base on T1 with the Bradley-Terry loss, from the pretrained checkpoints on the
+Hub (stage 1 and stage 2 are not repeated; their commands are in `analysis/2026-12-01_vote-pretraining/`). One pair
+per forward pass with 32 accumulation steps keeps 32 pairs per optimizer step on a 48 GB GPU; a run takes about 25 minutes.
+
+```bash
+REPO=nlp-final-project11/nlp-project-modernbert
+LM=cmv_vote_pairs_length_matched-pairwise-rev0de2ac2                        # stage 1 on length-matched vote pairs
+TOP=cmv_discussion_pairs_top-pairwise-rev0f996bf-from-$LM                   # stage 2 on discussion pairs
+DISC=93294962d28d6570b5f9c863db3c7d03eecd3284                               # Hub revision of cmv_discussion
+OLD=nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise  # the first vote model
+for seed in 43 44; do                                  # seed 42 of the last three rows is read from the Hub branches
+  C="--pairwise --max-length 8192 --bf16 --batch-size 1 --save-scores --seed $seed"
+  python scripts/train_delta.py --dataset-config cmv $C                                  # MB (pairwise)
+  python scripts/train_delta.py --dataset-config cmv $C --init-from $OLD                 # vote pretraining + T1
+  python scripts/train_delta.py --dataset-config cmv $C --init-from $REPO@$LM            # length-matched + T1
+  python scripts/train_delta.py --dataset-config cmv_discussion --dataset-revision $DISC $C                       # + OP replies
+  python scripts/train_delta.py --dataset-config cmv_discussion --dataset-revision $DISC $C --init-from $REPO@$TOP  # two-stage + OP
+done
+# seed 42 of the first two rows (the original runs saved no scores, so these are reruns)
+C="--pairwise --max-length 8192 --bf16 --batch-size 1 --save-scores --seed 42"
+python scripts/train_delta.py --dataset-config cmv $C
+python scripts/train_delta.py --dataset-config cmv $C --init-from $OLD
+python scripts/t1_seed_report.py --out-dir outputs/t1_seeds_report      # test and validation accuracy and AUROC per seed, mean and std
+```
+
+**T2, stance change** (Table "T2 results"; the DDO configs are private and the DDO corpus is needed for the logistic regressions)
+
+| Rows | Command | Needs |
+|---|---|---|
+| LR (initial stance + year), LR (profile), LR (voting history): AUROC and F1 of the switched class | `python scripts/t1_t2/listener_baseline.py --users ddo/users.json` | token, DDO |
+| MB (text), MB (text + profile), MB (text + filled profile) | the three `ddo_switch` commands of section 5 (`--audience self`, `--audience filled --audience-revision t3`), with `--seed S` | token, GPU |
+| MB (text + voting history), three seeds | `torchrun --nproc_per_node=2 scripts/train_delta.py --dataset-config ddo_switch --voter-record earlier --bf16 --seed S` (2 GPUs, 4 rows per GPU and 4 accumulation steps) | token, 2 GPUs |
+| Initially tied voters | the same commands with `--dataset-config ddo_undecided`, and `listener_baseline.py --dataset-config ddo_undecided` | token, DDO, GPU |
+| Appendix tables (controls, temporal split, earlier years only, skipped voters) | `analysis/2026-11-19_t2-*`, `analysis/2026-11-20_t2-audience-filled/` | token, DDO |
+
+F1 is the F1 of the switched class at the model's own decision (argmax for ModernBERT, a class-weighted
+logistic regression for the baselines); no threshold is tuned.
+
+**T5, malleability** (Table "T5 test AUROC"; all need a token)
+
+```bash
+python scripts/t5/baselines.py --output-dir <out>/t5_baselines                       # LR rows, author features and date (CPU)
+python scripts/t5/history_baselines.py --config cmv_thread_history --output-dir <out>/t5_history     # LR on the history as text
+python scripts/t5/delta_count_baselines.py --output-dir <out>/delta_count            # LR on the count of earlier awards
+for seed in 0 1 2; do
+  python scripts/t5/train.py --config cmv_malleability_liwc --mode post_liwc --seed $seed --bf16 --output-dir <out>/t5_models
+  python scripts/t5/train.py --config cmv_malleability_liwc --mode post_liwc_date --seed $seed --bf16 --output-dir <out>/t5_models
+  python scripts/t5/train.py --config cmv_thread_history --mode post_history_date --seed $seed --max-length 2048 --bf16 --group-by-length --output-dir <out>/t5_models
+done
+```
+The other T5 rows (previous delta awards, the discussion-conditioned T5b models) have their commands in
+`analysis/2026-11-30_t5_delta_count/`, `analysis/2026-12-01_t5b-thread-runs/` and `analysis/2026-12-02_t5_date_rows/`.
+T3, T4 and the cross-platform transfer table are covered by section 5 and their analysis folders.
 
 ## Dataset configs
 
@@ -186,6 +259,14 @@ Apart from the uv or pip download cache, it writes only inside the repository an
 it is safe: it keeps an existing environment and existing data files. If neither uv nor a Python 3.12+ is
 installed, install uv, or a Python (python.org, a package manager, conda, pyenv) and point to it:
 `PYTHON=/path/to/python3.12 bash setup.sh`.
+
+A `.venv/` that was copied from another machine (for example packed into a zip) is not a working environment and
+makes `uv venv` stop with "a virtual environment already exists": delete it and run `bash setup.sh` again. `.venv/`,
+`data/`, `outputs/`, `cmv/` and `ddo/` are in `.gitignore`, so a zip made with
+`git archive --format=zip -o submission.zip HEAD` leaves them out. `setup.sh` and steps 1 to 4 of the Quick start
+(step 3 with `--limit 200`, step 4 as the `--smoke` check) were run on 4 December 2026 in the image
+`nvidia/cuda:13.1.2-cudnn-devel-ubuntu24.04` with uv, as a non-root user and without a token, on a CPU: that machine
+had no CUDA 13 driver, so the GPU training of step 4 was not run there.
 
 Without bash (e.g. Windows outside WSL), or in an environment you already have (e.g. conda), install the
 requirements by hand into Python 3.12+:
