@@ -5,7 +5,7 @@
 #
 # Usage, from the repository root (setup.sh at the top level calls this script from any folder):
 #   bash scripts/setup.sh                      # creates .venv/ with uv, or else with the first Python 3.12+ it finds
-#   PYTHON=3.11 bash scripts/setup.sh          # with uv: another Python version (default 3.12, what the project used)
+#   PYTHON=3.13 bash scripts/setup.sh          # with uv: another Python version (default 3.12; 3.12 is the minimum)
 #   PYTHON=/path/to/python3.12 bash scripts/setup.sh    # or this interpreter (with or without uv)
 #   bash scripts/setup.sh --venv ~/envs/persuasion
 #   bash scripts/setup.sh --data               # also downloads Webis-CMV-20 pairs.jsonl into cmv/ (18 MB)
