@@ -1,5 +1,65 @@
 # Persuasion Classification (CMV + DDO)
 
+## Quick start
+
+Run everything from the repository root. Steps 1–3 work on a laptop, without a GPU and without a Hugging Face
+token; full training (the last command) needs a GPU: each of our runs used one 80 GB A100 or two 48 GB A40s.
+
+```bash
+# 1. environment: a Python 3.10+ virtual environment in .venv/ with requirements.txt, a check of the GPU
+#    and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl (18 MB) unpacked into cmv/
+bash scripts/setup.sh --data
+source .venv/bin/activate
+
+# 2. inference: which of two replies is more persuasive? The model is T1 after vote pretraining, from the
+#    public repo nlp-final-project11/nlp-project-modernbert, which keeps one model per branch
+MODEL=nlp-final-project11/nlp-project-modernbert@cmv-pairwise-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2
+python scripts/predict.py --model $MODEL \
+    --original "CMV: Remote work is better than office work for most software engineers. Commuting wastes hours every week and open offices are full of interruptions." \
+    --reply "No, you're wrong. Offices are better." \
+    --reply "I'd push back on the collaboration point. Remote teams at large firms became more siloed, which hurts junior engineers most, since they learn by asking quick questions. Would a hybrid setup that keeps a few office days for mentoring change your view?"
+
+# 3. build the T1 dataset (cmv) from pairs.jsonl into data/cmv (seconds), then score the model on its test split
+python scripts/create_dataset.py --sources cmv --save-dir data
+python scripts/predict.py --model $MODEL --dataset-config cmv --dataset-dir data --split test --output outputs/t1_test_scores.jsonl
+
+# 4. train T1 from ModernBERT-base: a 4-step check (any machine), then the full run (GPU)
+python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --smoke
+python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --max-length 8192 --bf16
+```
+
+Step 2 ranks the second reply first. Step 3 prints the pairwise accuracy on the 1,074 test pairs (the share
+of pairs whose delta reply scores higher than its no-delta reply): 0.682, against 0.680 when the training run
+scored the test in bf16 on a GPU. It took 25 minutes on an Apple-silicon laptop; `--limit 200` gives a quick
+look. Its row accuracy (0.500) means nothing for a pairwise model: such a model only ranks the two replies of a
+pair, so its probabilities are not calibrated (here every test reply gets P(delta) > 0.5). The `cmv` built in step 3 is
+identical, row for row, to the `cmv` config on the Hub. A model trained in step 4 is saved in `outputs/<run>/`
+(the script prints the folder), and `predict.py --model outputs/<run>` scores with it.
+
+Beyond the quick start:
+- **Other configs.** `create_dataset.py --sources <source> --save-dir data` builds any config of section 1, and
+  `train_delta.py --dataset-config <config> --dataset-dir data` trains on it. The thread, vote, case and
+  discussion-pair sources read `cmv/threads.jsonl` (`bash scripts/setup.sh --data --threads`, 661 MB to download);
+  `ddo` reads `ddo/debates.json` from the DDO corpus (Durmus & Cardie, 2019), which `setup.sh` does not download.
+- **Private data and models.** The Hub dataset repo `nlp-final-project11/persuasion-datasets` and the model repos
+  `nlp-final-project11/nlp-project-modernbert-<run>` are private to the Hugging Face org: the report's T1
+  baseline, T2 (`ddo_switch`, `ddo_undecided`), the thread models and T3. With read access, `export HF_TOKEN=...`
+  and leave out `--dataset-dir`; the audience options (`--audience`, `--voter-record`) read private profiles and
+  need it too.
+- **Public models** are branches of `nlp-final-project11/nlp-project-modernbert`, used as
+  `--model nlp-final-project11/nlp-project-modernbert@<branch>` (all read 8,192 tokens; see
+  `analysis/2026-12-01_vote-pretraining/`):
+
+  | Branch | Trained on | Test pairwise accuracy |
+  |---|---|---|
+  | `cmv-pairwise-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs, then T1 (`cmv`) | 0.680 on `cmv` |
+  | `cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs only, no T1 training | 0.602 on `cmv` |
+  | `cmv_discussion-pairwise-rev9329496` | T1 with the OP's replies put back (`--sources cmv_discussion`) | 0.682 on `cmv_discussion` |
+- **Results** of every run are in `RESULTS.md`, and each analysis is in `analysis/<date>_<name>/README.md` with
+  its exact commands. Section 3 covers Purdue's GPU clusters.
+
+## Dataset configs
+
 Fine-tune ModernBERT to predict persuasion on two platforms. Every config shares
 the `{original, reply, label}` text schema, plus id columns used for splitting
 and analysis:
@@ -103,13 +163,15 @@ debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
 
 ## Setup
 
+`bash scripts/setup.sh` makes the environment (see Quick start and `bash scripts/setup.sh --help`); by hand:
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Authenticate once (needed for private dataset repos). Create a write token at
-<https://huggingface.co/settings/tokens>:
+Authenticate once to load configs from the private dataset repo or to push. Create a token at
+<https://huggingface.co/settings/tokens> (a write token to push):
 
 ```bash
 export HF_TOKEN=hf_xxx
@@ -124,6 +186,10 @@ Raw inputs (gitignored), relative to the project root:
 ```bash
 # build and print split/label counts without pushing
 python scripts/create_dataset.py --dry-run
+
+# build configs into data/<config> instead of pushing them (no Hub access needed); then train and
+# score with --dataset-dir data
+python scripts/create_dataset.py --sources cmv cmv_discussion --save-dir data
 
 # build and push every config (or one source: --sources cmv)
 python scripts/create_dataset.py
@@ -165,6 +231,9 @@ python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 
 
 # fast end-to-end pipeline check
 python scripts/train_delta.py --smoke
+
+# a config built with create_dataset.py --save-dir data, instead of the Hub
+python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --max-length 8192 --bf16
 
 # CMV thread outcome: keep the end of an over-long discussion instead of its start
 python scripts/train_delta.py --dataset-config cmv_thread_matched --max-length 8192 --truncation-side left --bf16
@@ -209,6 +278,11 @@ carries over and its class i becomes the config's class i (`higher` becomes `del
 plain run trained with the same flags. `--eval-only <model>` scores a trained model on the test split
 without training; give such a run a `--tag` when the model was trained on another config, so its
 outputs do not land in the folder (or Hub branch) of the run trained on this one.
+
+`scripts/predict.py` scores with a trained model outside the Trainer: texts given on the command line, a JSONL
+file of `original`/`reply` pairs, or a split of a config (see its `--help`). It prints class probabilities and
+the score (logit 1 − logit 0), and with labels, accuracy, AUROC and pairwise accuracy. Use the model's
+`--max-length` and `--truncation-side`.
 
 Data is loaded from the dataset repo's `main` branch (`--dataset-revision` picks another branch or a
 commit). Its `ddo`, `ddo_switch` and `ddo_undecided` are the same files as on branch `t1-t2`, which
