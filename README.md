@@ -66,7 +66,10 @@ Beyond the quick start:
 ## Reproducing the report's tables
 
 Run from the repository root in the environment of `setup.sh`. **public**: no token, any machine; **token**:
-`export HF_TOKEN=...` with access to the org's private dataset and model repos; **GPU**: one GPU with 48 GB unless
+`export HF_TOKEN=...` of a Hugging Face account that can read the org's private repos (the dataset repo
+`nlp-final-project11/persuasion-datasets` and 23 of the 24 model repos are private; only
+`nlp-final-project11/nlp-project-modernbert`, with its branches, is public; a token of an account that is not a member of the
+org sees none of the private repos, so an org admin has to grant read access); **GPU**: one GPU with 48 GB unless
 stated; **DDO**: `ddo/debates.json` and `ddo/users.json` of the DDO corpus, which `setup.sh` does not download. The
 numbers of every run the report uses are in `RESULTS.md`, and each analysis folder has its exact commands and its
 Slurm job ids. The training commands are the ones the runs used; the analysis READMEs submit the same commands with
@@ -134,7 +137,28 @@ done
 ```
 The other T5 rows (previous delta awards, the discussion-conditioned T5b models) have their commands in
 `analysis/2026-11-30_t5_delta_count/`, `analysis/2026-12-01_t5b-thread-runs/` and `analysis/2026-12-02_t5_date_rows/`.
-T3, T4 and the cross-platform transfer table are covered by section 5 and their analysis folders.
+
+**T3, T4 and cross-platform transfer** (commands as in section 5 and in the analysis folders; the configs are on the
+private Hub repo, T3 and T4 also read the DDO corpus; all need a token and the DDO files)
+
+```bash
+# T3, audience profiling (analysis/2026-11-17_t3-modernbert/: seeds 42, 43, 44)
+python scripts/t3/baselines.py --output outputs/t3_baselines.json
+python scripts/t3/train.py --bf16
+# T4, vote prediction (analysis/2026-11-30_t4-vote-prediction/: five seeds, 42 to 46)
+python scripts/t4/baselines.py --debates ddo/debates.json --users ddo/users.json --output outputs/t4_baselines.json
+python scripts/train_delta.py --dataset-config ddo_winner_politics_ideology --dataset-revision t4 --bf16 --seed 42
+python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --micro-batch 2 --seed 42
+python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --freeze --seed 42
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --embed-only        # once per task, shared cache
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --output outputs/t4_cv_politics.json
+python scripts/t4/compare_fusion.py --model "A user=<run>/predictions_test.json,..." --compare "F pair,A user"
+# cross-platform transfer (analysis/2026-11-20_rq2-transfer/, analysis/2026-11-28_rq2-profiles/: three seeds)
+python scripts/t1_t2/build_common.py --out outputs/common
+python scripts/train_delta.py --dataset-config cmv_common --dataset-revision rq2 --bf16 --seed S
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --bf16 --seed S
+python scripts/train_delta.py --dataset-config joint_common --dataset-revision rq2 --bf16 --seed S
+```
 
 ## Dataset configs
 
