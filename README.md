@@ -401,3 +401,56 @@ python scripts/t5/build_dataset.py --posts <cmv_dir>/posts_malleability.jsonl.bz
 # optional: read threads to check what the label means
 python scripts/t5/inspect_labels.py collect --posts <cmv_dir>/posts_malleability.jsonl.bz2 --output <out_dir>/label_samples/candidates.jsonl
 ```
+
+## 5. The other tasks: T2 with the voter, T3, T4 and RQ2 transfer
+
+These runs read the private dataset repo (`export HF_TOKEN=...` with access to the org) or the raw DDO corpus
+(`ddo/debates.json`, `ddo/users.json`), so they cannot be repeated from the public files alone. Each analysis
+folder has the exact commands, the Slurm job ids and the results; `RESULTS.md` has one section per task.
+
+| Task | Scripts | Commands and results |
+|---|---|---|
+| T2 with the voter's profile, the voting record (an extension of the proposal) and later debates | `scripts/train_delta.py` (`--audience`, `--voter-record`, `--split temporal`), `scripts/t1_t2/` | `analysis/2026-11-17_t2-audience-input/`, `2026-11-20_t2-audience-filled/`, `2026-11-19_t2-voter-record/`, `2026-11-19_t2-temporal-split/`, `2026-11-19_t2-compare-models/` |
+| T3 audience profiling | `scripts/t3/` | `analysis/2026-11-16_t3-ddo-dataset/`, `2026-11-16_t3-baselines/`, `2026-11-17_t3-modernbert/`, `2026-11-17_t3-inferred-profiles/` |
+| T4 vote prediction | `scripts/t4/` | `analysis/2026-11-30_t4-vote-prediction/` |
+| RQ2 transfer between CMV and DDO | `scripts/t1_t2/build_common.py`, `length_baseline.py`, `transfer_scores.py`, `scripts/train_delta.py` | `analysis/2026-11-20_rq2-transfer/`, `2026-11-28_rq2-profiles/` |
+
+The main commands, from the repository root. The analysis READMEs submit the training runs with
+`sbatch -A <account> jobs/train.sub <config> <flags>` (section 3), which runs
+`python scripts/train_delta.py --dataset-config <config> <flags>`:
+
+```bash
+# T2: text only, with the voter's self-reported profile, with T3 labels filled in where the voter reported none
+python scripts/train_delta.py --dataset-config ddo_switch --bf16
+python scripts/train_delta.py --dataset-config ddo_switch --audience self --bf16
+python scripts/train_delta.py --dataset-config ddo_switch --audience filled --audience-revision t3 --bf16
+# T2: the voter's record in earlier years (extension), and training on debates through 2015 (temporal split)
+python scripts/train_delta.py --dataset-config ddo_switch --voter-record earlier --bf16
+python scripts/train_delta.py --dataset-config ddo_switch --split temporal --audience self --bf16
+# T2: baselines without the debate text, and the comparison of saved model scores
+python scripts/t1_t2/listener_baseline.py --users ddo/users.json
+python scripts/t1_t2/compare_models.py --users ddo/users.json \
+    --model "Text only=outputs/ddo_switch" --model "Text + audience=outputs/ddo_switch-audience-self"
+
+# T3: dataset, TF-IDF baselines, the ModernBERT model (--smoke: a one-minute check), profiles for every user with text
+python scripts/t3/build_dataset.py --users ddo/users.json --debates ddo/debates.json --dry-run
+python scripts/t3/baselines.py --output outputs/t3_baselines.json
+python scripts/t3/train.py --bf16
+python scripts/t3/infer_profiles.py --model outputs/t3_profiles --bf16
+
+# T4: datasets, logistic-regression baselines, late fusion, 5-fold cross-validation on frozen embeddings
+python scripts/t4/build_dataset.py --debates ddo/debates.json --users ddo/users.json --dry-run
+python scripts/t4/baselines.py --debates ddo/debates.json --users ddo/users.json --output outputs/t4_baselines.json
+python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --seed 42
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --embed-only
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --output outputs/t4_cv_politics.json
+
+# RQ2: both platforms in one format, the length baseline, training on one platform or both, scoring across platforms
+python scripts/t1_t2/build_common.py --out outputs/common
+python scripts/t1_t2/length_baseline.py --data outputs/common --output outputs/length_baseline.json
+python scripts/train_delta.py --dataset-config cmv_common --dataset-revision rq2 --bf16
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --bf16
+python scripts/train_delta.py --dataset-config joint_common --dataset-revision rq2 --bf16
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --init-from outputs/cmv_common --bf16
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --eval-only outputs/cmv_common --tag by-cmv_common --bf16
+```
