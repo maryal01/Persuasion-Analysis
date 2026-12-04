@@ -60,12 +60,11 @@ Mean ± sample standard deviation (ddof=1) over the three seeds. Percent.
 - Seeds 43/44: local run folders `outputs/<run>-seed43|44` (no `--push`), made at commit `3aa6fb8` with `jobs/run_t1_seeds_local.sh` on 1 GPU each (RTX 6000 Ada, batch 1 x 32 accumulation; seed 42 of the three Hub configurations: 4 x 8 on an A100). The commands for current `main` are in `README.md`, "Reproducing the report's tables".
 - Full table with validation accuracy and AUROC per seed, and the metrics of every run: `analysis/2026-12-01_vote-pretraining/seed_results/` (`table.md`, `summary.json`, `metrics/`; `scripts/t1_seed_report.py`).
 
-### Original Scholar runs, the Scholar setup, the vote model and the length baseline (added 4 December 2026)
+### Vote model and length baseline of the T1 appendix (added 4 December 2026)
 
-- **Original seed-42 runs** (Scholar jobs 495819 and 495817, 27 November 2026; job logs in `analysis/2026-12-01_vote-pretraining/first_experiment_logs/`; 2 A40 GPUs, 1 pair x 16 accumulation, gradient checkpointing on, code that did not set the seed before the model was built): baseline 67.60% pairwise / AUROC 0.5950, vote pretraining + T1 67.88% / 0.6062. They are not in the three-seed statistics above, which use the reruns of seed 42 (67.3 / 58.4 and 66.9 / 60.0) in the same setup as seeds 43 and 44.
-- **The same two configurations in the Scholar setup** (2 GPU DDP, 1 x 16 accumulation, gradient checkpointing, ferrari, seeds 42, 43, 44; a sensitivity check, not in the report's table): baseline 67.1 / 69.1 / 66.6 (mean 67.6 ± 1.3, AUROC 59.4), vote + T1 67.0 / 68.5 / 66.3 (67.3 ± 1.1, AUROC 60.7). Seed 42 does not reproduce the original logs either (67.1 against 67.6, 67.0 against 67.9), so DDP and gradient checkpointing do not explain the gap.
 - **First vote model without T1 training** (Hub branch `cmv_vote_pairs_all-pairwise`, evaluation only, fp32): 58.19% pairwise on T1, 22.22% on the pairs whose delta reply is the shorter one, AUROC 0.5303 (the analysis README gave 58.2 / 22.4 from the job log).
 - **Longer reply wins** on the test split of `cmv_vote_pairs_all` (9,693 pairs): 69.19% (delta pairs 69.98%, vote pairs 68.00%), words counted as `train_delta.py` counts them.
+- The original seed-42 runs of the first two rows of the table above (Scholar jobs 495819 and 495817, 2 GPUs, other code; job logs in `analysis/2026-12-01_vote-pretraining/first_experiment_logs/`) gave 67.6% / AUROC 0.595 and 67.9% / 0.606. They are not used in the table, whose seed 42 is a rerun in the setup of seeds 43 and 44.
 - Details and commands: `analysis/2026-12-03_fill-report-tables/` and `analysis/2026-12-01_vote-pretraining/`.
 
 ## Report tables: filled cells (T1 timing AUROC, T2 F1, T5 date rows)
