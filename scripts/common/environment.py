@@ -19,8 +19,9 @@ MIN_TRANSFORMERS_MAJOR = 5
 def require_project_environment() -> None:
     """Exit with instructions if this interpreter is older than 3.12 or lacks transformers 5."""
     problems = []
+    min_python = ".".join(map(str, MIN_PYTHON))
     if sys.version_info < MIN_PYTHON:
-        problems.append(f"Python {sys.version.split()[0]} is older than {'.'.join(map(str, MIN_PYTHON))}")
+        problems.append(f"Python {sys.version.split()[0]} is older than {min_python}")
     try:
         transformers_version = version("transformers")
         if int(transformers_version.split(".")[0]) < MIN_TRANSFORMERS_MAJOR:
@@ -32,5 +33,5 @@ def require_project_environment() -> None:
         raise SystemExit(
             f"This Python ({sys.executable}) is not the project's environment: {'; '.join(problems)}.\n"
             "Activate the environment made by scripts/setup.sh (source .venv/bin/activate) and rerun, or make it\n"
-            "first with `bash scripts/setup.sh`, which uses uv or finds a Python 3.12+ itself (or takes PYTHON=/path/to/python3.12).\n"
-            "Any Python 3.12+ environment with `pip install -r requirements.txt` works too; see Setup in README.md.")
+            f"first with `bash scripts/setup.sh`, which uses uv or finds a Python {min_python}+ itself (or takes PYTHON=/path/to/python3.12).\n"
+            f"Any Python {min_python}+ environment with `pip install -r requirements.txt` works too; see Setup in README.md.")

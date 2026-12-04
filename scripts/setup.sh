@@ -43,8 +43,9 @@ if command -v uv >/dev/null; then
     # uv creates the environment and installs into it; it fetches the Python too when the machine has none
     # (the grading container ships uv but no Python)
     if [[ ! -x $VENV/bin/python ]]; then
-        echo "== creating $VENV with uv (Python ${PYTHON:-3.12})"
-        uv venv --python "${PYTHON:-3.12}" "$VENV"
+        python=${PYTHON:-3.12}
+        echo "== creating $VENV with uv (Python $python)"
+        uv venv --python "$python" "$VENV"
     fi
     echo "== installing requirements.txt into $VENV with uv (torch alone is about 1 GB on Linux)"
     uv pip install --python "$VENV/bin/python" -r requirements.txt
