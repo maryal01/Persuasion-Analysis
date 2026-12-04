@@ -1,0 +1,164 @@
+{
+  "dataset": {
+    "repo": "nlp-final-project11/persuasion-datasets",
+    "config": "ddo_switch",
+    "revision": "main",
+    "split": "random"
+  },
+  "label_names": [
+    "stayed",
+    "switched"
+  ],
+  "coverage": {
+    "test_rows_with_profile": 0.8384944396920445,
+    "test_rows_with_training_votes": 0.9731394354148846,
+    "test_rows_with_earlier_training_votes": 0.6065012831479898
+  },
+  "bootstrap_resamples": 1000,
+  "models": {
+    "Side before x year": {
+      "features": [
+        "context"
+      ],
+      "n_features": 38,
+      "C": 0.01,
+      "validation_auroc": 0.6132699744022656,
+      "test_auroc": 0.6433328404950346,
+      "test_f1": 0.15440448696799736,
+      "test_auroc_ci95": [
+        0.6123712551027751,
+        0.6712216834421446
+      ],
+      "test_f1_ci95": [
+        0.1335973302183094,
+        0.17539875373444752
+      ],
+      "same_debate_pair_accuracy": 0.5,
+      "same_debate_pairs": 801
+    },
+    "Profile": {
+      "features": [
+        "profile"
+      ],
+      "n_features": 419,
+      "C": 1.0,
+      "validation_auroc": 0.6912305544646977,
+      "test_auroc": 0.6768442736820379,
+      "test_f1": 0.17540253511476533,
+      "test_auroc_ci95": [
+        0.64840459823019,
+        0.7060031910133162
+      ],
+      "test_f1_ci95": [
+        0.15498629251375748,
+        0.19500921320977496
+      ],
+      "same_debate_pair_accuracy": 0.6379525593008739,
+      "same_debate_pairs": 801
+    },
+    "Voting record, earlier years only": {
+      "features": [
+        "record_past"
+      ],
+      "n_features": 3,
+      "C": 0.01,
+      "validation_auroc": 0.6950573154196967,
+      "test_auroc": 0.6737396404728073,
+      "test_f1": 0.16380523501266536,
+      "test_auroc_ci95": [
+        0.6460027264043461,
+        0.6998936215133569
+      ],
+      "test_f1_ci95": [
+        0.14550972847367402,
+        0.18127042192342102
+      ],
+      "same_debate_pair_accuracy": 0.6285892634207241,
+      "same_debate_pairs": 801
+    },
+    "Voting record": {
+      "features": [
+        "record"
+      ],
+      "n_features": 3,
+      "C": 1.0,
+      "validation_auroc": 0.7982577966074162,
+      "test_auroc": 0.7900307908169342,
+      "test_f1": 0.23696248856358645,
+      "test_auroc_ci95": [
+        0.7653937509949021,
+        0.8127825498636323
+      ],
+      "test_f1_ci95": [
+        0.21138054784803975,
+        0.2622824707172119
+      ],
+      "same_debate_pair_accuracy": 0.7827715355805244,
+      "same_debate_pairs": 801
+    },
+    "Profile + voting record": {
+      "features": [
+        "profile",
+        "record"
+      ],
+      "n_features": 422,
+      "C": 0.001,
+      "validation_auroc": 0.795795483753226,
+      "test_auroc": 0.7899409884020925,
+      "test_f1": 0.23621323529411764,
+      "test_auroc_ci95": [
+        0.7626534838686672,
+        0.8154316332452715
+      ],
+      "test_f1_ci95": [
+        0.21151937595727666,
+        0.2619901300725147
+      ],
+      "same_debate_pair_accuracy": 0.7746566791510612,
+      "same_debate_pairs": 801
+    },
+    "Profile + voting record + side x year": {
+      "features": [
+        "profile",
+        "record",
+        "context"
+      ],
+      "n_features": 460,
+      "C": 0.001,
+      "validation_auroc": 0.803155190683533,
+      "test_auroc": 0.8045368576894683,
+      "test_f1": 0.24777933613838243,
+      "test_auroc_ci95": [
+        0.7797401220713835,
+        0.8293515485620282
+      ],
+      "test_f1_ci95": [
+        0.22022401832249455,
+        0.2759257691213713
+      ],
+      "same_debate_pair_accuracy": 0.782147315855181,
+      "same_debate_pairs": 801
+    },
+    "Profile, trained on unseen voters only": {
+      "features": [
+        "profile"
+      ],
+      "n_features": 419,
+      "C": 0.001,
+      "validation_auroc": 0.616183042432616,
+      "test_auroc": 0.6058185018774163,
+      "test_f1": 0.14814814814814814,
+      "training_rows": 5615,
+      "test_auroc_ci95": [
+        0.5771416957376856,
+        0.6361978540758014
+      ],
+      "test_f1_ci95": [
+        0.12834174445323415,
+        0.167157191272531
+      ],
+      "same_debate_pair_accuracy": 0.5205992509363296,
+      "same_debate_pairs": 801
+    }
+  }
+}

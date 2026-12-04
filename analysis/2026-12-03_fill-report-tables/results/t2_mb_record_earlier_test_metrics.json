@@ -1,0 +1,42 @@
+{
+  "run": "ddo_switch-record-earlier",
+  "dataset": {
+    "config": "ddo_switch",
+    "revision": "main"
+  },
+  "split": "random",
+  "audience": "none",
+  "voter_record": "earlier",
+  "shuffled_audience": false,
+  "seed": 42,
+  "model": "nlp-final-project11/nlp-project-modernbert-ddo_switch-record-earlier",
+  "tag": null,
+  "max_length": 4096,
+  "metrics": {
+    "loss": 0.5828996896743774,
+    "model_preparation_time": 0.0021,
+    "accuracy": 0.7541488451668092,
+    "macro_f1": 0.5486423181953527,
+    "precision": 0.15133724722765818,
+    "recall": 0.6304347826086957,
+    "f1": 0.24408206207259336,
+    "auroc": 0.7671274539378111,
+    "runtime": 437.2732,
+    "samples_per_second": 13.367,
+    "steps_per_second": 3.343
+  },
+  "per_class": {
+    "stayed": {
+      "precision": 0.9684601113172542,
+      "recall": 0.762461201387621,
+      "f1": 0.8532025743181121,
+      "rows": 5477
+    },
+    "switched": {
+      "precision": 0.15133724722765818,
+      "recall": 0.6304347826086957,
+      "f1": 0.24408206207259336,
+      "rows": 368
+    }
+  }
+}

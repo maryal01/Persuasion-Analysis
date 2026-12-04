@@ -58,6 +58,25 @@ Mean ± sample standard deviation (ddof=1) over the three seeds. Percent.
 - Seeds 43/44: local run folders `outputs/<run>-seed43|44` (no `--push`), written by `jobs/run_t1_seeds_local.sh` on 1 GPU each (RTX 6000 Ada, batch 1 x 32 accumulation; seed 42 used 4 x 8 on an A100/A40). No Slurm job ids (local runs, 3 December 2026).
 - Full table with validation accuracy/AUROC per seed: `/data/datasets/tezcanb/nlp_outputs/t1_vote_seeds/table.md` (`scripts/t1_seed_report.py`).
 
+## Report tables: filled cells (T1 timing AUROC, T2 F1, T5 date rows)
+
+Details and commands: `analysis/2026-12-03_fill-report-tables/`. Test metrics.
+
+| Table | Cell | Value | Source |
+|---|---|---|---|
+| T1 | LR on reply timing, AUROC | 0.650 (pairwise 65.55%) | new run, deterministic (CPU) |
+| T2 decided voters | LR (initial stance + year), F1 of switched | 0.154 (AUROC 0.643) | rerun of `listener_baseline.py` with F1 |
+| T2 decided voters | LR (profile), F1 | 0.175 (AUROC 0.677; table: 0.678) | same |
+| T2 earlier voting history | LR (earlier years only), F1 | 0.164 (AUROC 0.674) | same |
+| T2 earlier voting history | MB (text + earlier voting history), F1 | 0.244 (AUROC 0.767, seed 42, one run) | eval-only of `nlp-project-modernbert-ddo_switch-record-earlier` |
+| T5a | LR post + Receptiviti + date (770 posts) | 0.731 | `analysis/2026-12-02_t5_date_rows/` |
+| T5a | MB post + LIWC + Receptiviti + date (770 posts) | 0.722 ± 0.004 (3 seeds) | same |
+| T5a | MB post + history text + date (2,588 posts) | 0.673 ± 0.001 (3 seeds) | same |
+
+- F1 is the F1 of the switched class at the model's own decision (ModernBERT: argmax; LR: class-weighted, score above 0); no threshold was tuned. Job ids: none (local runs on porsche).
+- The timing LR's AUROC (0.650) is above the text models' (0.648) in the T1 table; it is a pooled row-wise AUROC on a strong cue, not a text result.
+- The T5 cells were not rerun here; their models and logs are on ferrari.
+
 ## T2: DDO voter switching (`ddo_switch`, `ddo_undecided`)
 
 Not trained yet.

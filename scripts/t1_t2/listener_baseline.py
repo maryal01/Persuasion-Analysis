@@ -15,7 +15,8 @@ scored on. Only the id and label columns are read; the transcripts are not downl
 scored once per model and every test metric gets a 95% interval from a bootstrap over debates.
 
 The metric follows the number of classes of the config:
-  two classes    C is chosen on validation AUROC; test AUROC of the model's score
+  two classes    C is chosen on validation AUROC; test AUROC of the model's score, and the F1 of class 1
+                 (switched) at the model's own decision (score above 0, class-weighted as the loss of ModernBERT)
   more classes   C is chosen on validation macro-F1; test macro-F1 and accuracy of the predicted class, next
                  to a row that always predicts the largest training class
 
@@ -57,7 +58,7 @@ PROFILE_FIELDS = ("political_ideology", "religious_ideology", "party", "presiden
                   "gender", "education", "ethnicity", "income")
 C_GRID = (0.001, 0.01, 0.1, 1.0, 10.0)
 SEED = 42
-METRIC_TITLES = {"auroc": "AUROC", "macro_f1": "macro-F1", "accuracy": "accuracy"}
+METRIC_TITLES = {"auroc": "AUROC", "f1": "F1 (class 1)", "macro_f1": "macro-F1", "accuracy": "accuracy"}
 
 Rows = Dict[str, List[Any]]  # one split as columns: debate_id, voter, before, year, label (and extra ones asked for)
 Matrices = Tuple[csr_matrix, csr_matrix, csr_matrix]  # train, validation, test
@@ -193,7 +194,9 @@ def class_f1(y: np.ndarray, predicted: np.ndarray, n_classes: int) -> np.ndarray
 def scoring_for(n_classes: int) -> Scoring:
     """AUROC of the model's score for two classes; macro-F1 and accuracy of the predicted class for more."""
     if n_classes == 2:
-        return Scoring(lambda model, x: model.decision_function(x), {"auroc": auroc})
+        # F1 of class 1 at the model's own decision (score > 0, what predict() returns), not used to choose C
+        return Scoring(lambda model, x: model.decision_function(x),
+                       {"auroc": auroc, "f1": lambda y, scores: float(class_f1(y, (scores > 0).astype(int), 2)[1])})
     return Scoring(lambda model, x: model.predict(x),
                    {"macro_f1": lambda y, predicted: float(class_f1(y, predicted, n_classes).mean()),
                     "accuracy": lambda y, predicted: float((y == predicted).mean())})

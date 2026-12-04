@@ -1,0 +1,51 @@
+{
+  "dataset": {
+    "repo": "nlp-final-project11/persuasion-datasets",
+    "config": "cmv",
+    "revision": "main",
+    "rows": {
+      "train": 16356,
+      "validation": 2060,
+      "test": 2148
+    }
+  },
+  "models": {
+    "first": {
+      "C": 0.001,
+      "validation_auroc": 0.6255014610236591,
+      "coef": [
+        -0.3960168429791089
+      ],
+      "test_auroc": 0.6499099244370928,
+      "test_pairwise_acc": 0.6554934823091247,
+      "validation_pairwise_acc": 0.6398058252427185
+    },
+    "both": {
+      "C": 0.1,
+      "validation_auroc": 0.6422584597982846,
+      "coef": [
+        -0.1602488511936753,
+        -0.4472282994014296
+      ],
+      "test_auroc": 0.6824793060280405,
+      "test_pairwise_acc": 0.6973929236499069,
+      "validation_pairwise_acc": 0.6757281553398058
+    },
+    "all": {
+      "C": 0.001,
+      "validation_auroc": 0.641564709209162,
+      "coef": [
+        -0.19406423577150558,
+        -0.3284959014158331,
+        0.010514459683725401
+      ],
+      "test_auroc": 0.6797744383064754,
+      "test_pairwise_acc": 0.6955307262569832,
+      "validation_pairwise_acc": 0.6699029126213593
+    }
+  },
+  "earlier_first_comment_wins": {
+    "test_pairwise_acc": 0.6554934823091247,
+    "test_auroc": 0.6499099244370928
+  }
+}
