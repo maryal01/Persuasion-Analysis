@@ -152,7 +152,7 @@ private Hub repo, T3 and T4 also read the DDO corpus; all need a token and the D
 python scripts/t3/baselines.py --output outputs/t3_baselines.json
 python scripts/t3/train.py --bf16
 # T4, vote prediction (analysis/2026-11-30_t4-vote-prediction/: five seeds, 42 to 46)
-python scripts/t4/baselines.py --debates ddo/debates.json --users ddo/users.json --output outputs/t4_baselines.json
+python scripts/t4/baselines.py --debates ddo/debates.json --users ddo/users.json --output outputs/t4_baselines.json   # CPU, more than an hour
 python scripts/train_delta.py --dataset-config ddo_winner_politics_ideology --dataset-revision t4 --bf16 --seed 42
 python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --micro-batch 2 --seed 42
 python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --freeze --seed 42
