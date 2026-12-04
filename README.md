@@ -1,5 +1,70 @@
 # Persuasion Classification (CMV + DDO)
 
+## Quick start
+
+Needs Linux or macOS with bash, [uv](https://docs.astral.sh/uv/) or Python 3.12 or newer, and an internet
+connection (the packages, the public models and the corpus come from PyPI, the Hugging Face Hub and Zenodo); see
+[Setup](#setup) for other systems. Run
+everything from the repository root, in the environment of step 1. Steps 1–3 need no GPU and no Hugging Face
+token. Full training (the last command) needs a CUDA GPU; if it runs out of memory, lower `--batch-size` to 2 or 1
+(the gradient accumulation keeps 32 rows, or pairs, per optimizer step).
+
+```bash
+# 1. environment: a virtual environment in .venv/ with requirements.txt, made by uv (or, without uv, from the
+#    first Python 3.12+ found), a check of the GPU and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl
+#    (18 MB) unpacked into cmv/
+bash setup.sh --data
+source .venv/bin/activate
+
+# 2. inference: which of two replies is more persuasive? The model is T1 after vote pretraining, from the
+#    public repo nlp-final-project11/nlp-project-modernbert, which keeps one model per branch
+MODEL=nlp-final-project11/nlp-project-modernbert@cmv-pairwise-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2
+python scripts/predict.py --model $MODEL \
+    --original "CMV: Remote work is better than office work for most software engineers. Commuting wastes hours every week and open offices are full of interruptions." \
+    --reply "No, you're wrong. Offices are better." \
+    --reply "I'd push back on the collaboration point. Remote teams at large firms became more siloed, which hurts junior engineers most, since they learn by asking quick questions. Would a hybrid setup that keeps a few office days for mentoring change your view?"
+
+# 3. build the T1 dataset (cmv) from pairs.jsonl into data/cmv (seconds), then score the model on its test split
+python scripts/create_dataset.py --sources cmv --save-dir data
+python scripts/predict.py --model $MODEL --dataset-config cmv --dataset-dir data --split test --output outputs/t1_test_scores.jsonl
+
+# 4. train T1 from ModernBERT-base: a 4-step check (any machine), then the full run (GPU)
+python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --smoke
+python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --max-length 8192 --bf16
+```
+
+Step 2 ranks the second reply first. Step 3 prints the pairwise accuracy on the 1,074 test pairs (the share
+of pairs whose delta reply scores higher than its no-delta reply): 0.682, against 0.680 when the training run
+scored the test in bf16 on a GPU. Without a CUDA GPU it takes about half an hour (25 minutes on an Apple M-series
+laptop); `--limit 200` gives a quick look. Its row accuracy (0.500) means nothing for a pairwise model: such a model only ranks the two replies of a
+pair, so its probabilities are not calibrated (here every test reply gets P(delta) > 0.5). The `cmv` built in step 3 is
+identical, row for row, to the `cmv` config on the Hub. A model trained in step 4 is saved in `outputs/<run>/`
+(the script prints the folder), and `predict.py --model outputs/<run>` scores with it.
+
+Beyond the quick start:
+- **Other configs.** `create_dataset.py --sources <source> --save-dir data` builds any config of section 1, and
+  `train_delta.py --dataset-config <config> --dataset-dir data` trains on it. The thread, vote, case and
+  discussion-pair sources read `cmv/threads.jsonl` (`bash scripts/setup.sh --data --threads`, 661 MB to download);
+  `ddo` reads `ddo/debates.json` from the DDO corpus (Durmus & Cardie, 2019), which `setup.sh` does not download.
+- **Private data and models.** The Hub dataset repo `nlp-final-project11/persuasion-datasets` and the model repos
+  `nlp-final-project11/nlp-project-modernbert-<run>` are private to the Hugging Face org: the report's T1
+  baseline, T2 (`ddo_switch`, `ddo_undecided`), the thread models and T3. With read access, `export HF_TOKEN=...`
+  and leave out `--dataset-dir`; the audience options (`--audience`, `--voter-record`) read private profiles and
+  need it too.
+- **Public models** are branches of `nlp-final-project11/nlp-project-modernbert`, used as
+  `--model nlp-final-project11/nlp-project-modernbert@<branch>` (all read 8,192 tokens; see
+  `analysis/2026-12-01_vote-pretraining/`):
+
+  | Branch | Trained on | Test pairwise accuracy |
+  |---|---|---|
+  | `cmv-pairwise-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs, then T1 (`cmv`) | 0.680 on `cmv` |
+  | `cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs only, no T1 training | 0.602 on `cmv` |
+  | `cmv_discussion-pairwise-rev9329496` | T1 with the OP's replies put back (`--sources cmv_discussion`) | 0.682 on `cmv_discussion` |
+- **Results** of every run are in `RESULTS.md`, and each analysis is in `analysis/<date>_<name>/README.md` with
+  its exact commands. Section 3 has the Slurm job files the project trained with.
+
+## Dataset configs
+
 Fine-tune ModernBERT to predict persuasion on two platforms. Every config shares
 the `{original, reply, label}` text schema, plus id columns used for splitting
 and analysis:
@@ -103,13 +168,38 @@ debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
 
 ## Setup
 
+`bash setup.sh` sets the project up on any Linux or macOS machine with bash and either uv or Python 3.12+
+(`--help` lists its options). `setup.sh` at the top level can be run from any folder and calls
+`scripts/setup.sh`, which does the work. It
+- with [uv](https://docs.astral.sh/uv/) installed (as in the course's grading container), creates the virtual
+  environment with `uv venv` and installs `requirements.txt` with `uv pip install`; uv downloads Python 3.12
+  itself (or the version or interpreter in `$PYTHON`), so the machine needs no Python;
+- without uv, uses `$PYTHON` if set, or else the first of `python3.12`, `python3.13`, `python3.14` and `python3`
+  that is 3.12 or newer (the pinned numpy needs Python 3.12), with `python -m venv` and pip;
+- puts the environment in `.venv/` (or `--venv <dir>`);
+- reports whether PyTorch sees a CUDA GPU (or Apple's MPS), whether the public model repo is reachable, and
+  whether your Hugging Face token can read the private dataset repo;
+- with `--data`, downloads Webis-CMV-20's `pairs.jsonl` into `cmv/`, and with `--threads` also `threads.jsonl`
+  (with the environment's Python, so neither curl nor bunzip2 is needed).
+
+Apart from the uv or pip download cache, it writes only inside the repository and the `--venv` folder. Rerunning
+it is safe: it keeps an existing environment and existing data files. If neither uv nor a Python 3.12+ is
+installed, install uv, or a Python (python.org, a package manager, conda, pyenv) and point to it:
+`PYTHON=/path/to/python3.12 bash setup.sh`.
+
+Without bash (e.g. Windows outside WSL), or in an environment you already have (e.g. conda), install the
+requirements by hand into Python 3.12+:
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Authenticate once (needed for private dataset repos). Create a write token at
-<https://huggingface.co/settings/tokens>:
+`predict.py` and `train_delta.py` stop with a message saying what to do when they run under Python older
+than 3.12 or transformers older than 5 (an older transformers cannot read the tokenizers saved with the models).
+
+Authenticate once to load configs from the private dataset repo or to push. Create a token at
+<https://huggingface.co/settings/tokens> (a write token to push):
 
 ```bash
 export HF_TOKEN=hf_xxx
@@ -124,6 +214,10 @@ Raw inputs (gitignored), relative to the project root:
 ```bash
 # build and print split/label counts without pushing
 python scripts/create_dataset.py --dry-run
+
+# build configs into data/<config> instead of pushing them (no Hub access needed); then train and
+# score with --dataset-dir data
+python scripts/create_dataset.py --sources cmv cmv_discussion --save-dir data
 
 # build and push every config (or one source: --sources cmv)
 python scripts/create_dataset.py
@@ -165,6 +259,9 @@ python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 
 
 # fast end-to-end pipeline check
 python scripts/train_delta.py --smoke
+
+# a config built with create_dataset.py --save-dir data, instead of the Hub
+python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --max-length 8192 --bf16
 
 # CMV thread outcome: keep the end of an over-long discussion instead of its start
 python scripts/train_delta.py --dataset-config cmv_thread_matched --max-length 8192 --truncation-side left --bf16
@@ -209,6 +306,11 @@ carries over and its class i becomes the config's class i (`higher` becomes `del
 plain run trained with the same flags. `--eval-only <model>` scores a trained model on the test split
 without training; give such a run a `--tag` when the model was trained on another config, so its
 outputs do not land in the folder (or Hub branch) of the run trained on this one.
+
+`scripts/predict.py` scores with a trained model outside the Trainer: texts given on the command line, a JSONL
+file of `original`/`reply` pairs, or a split of a config (see its `--help`). It prints class probabilities and
+the score (logit 1 − logit 0), and with labels, accuracy, AUROC and pairwise accuracy. Use the model's
+`--max-length` and `--truncation-side`.
 
 Data is loaded from the dataset repo's `main` branch (`--dataset-revision` picks another branch or a
 commit). Its `ddo`, `ddo_switch` and `ddo_undecided` are the same files as on branch `t1-t2`, which
@@ -298,4 +400,57 @@ To rebuild the dataset from the corpus (only needed if the data changes): downlo
 python scripts/t5/build_dataset.py --posts <cmv_dir>/posts_malleability.jsonl.bz2 --liwc <cmv_dir>/author_liwc.jsonl.bz2 --push   # uploads to the Hub branch t5; copy the config to main to publish it
 # optional: read threads to check what the label means
 python scripts/t5/inspect_labels.py collect --posts <cmv_dir>/posts_malleability.jsonl.bz2 --output <out_dir>/label_samples/candidates.jsonl
+```
+
+## 5. The other tasks: T2 with the voter, T3, T4 and RQ2 transfer
+
+These runs read the private dataset repo (`export HF_TOKEN=...` with access to the org) or the raw DDO corpus
+(`ddo/debates.json`, `ddo/users.json`), so they cannot be repeated from the public files alone. Each analysis
+folder has the exact commands, the Slurm job ids and the results; `RESULTS.md` has one section per task.
+
+| Task | Scripts | Commands and results |
+|---|---|---|
+| T2 with the voter's profile, the voting record (an extension of the proposal) and later debates | `scripts/train_delta.py` (`--audience`, `--voter-record`, `--split temporal`), `scripts/t1_t2/` | `analysis/2026-11-17_t2-audience-input/`, `2026-11-20_t2-audience-filled/`, `2026-11-19_t2-voter-record/`, `2026-11-19_t2-temporal-split/`, `2026-11-19_t2-compare-models/` |
+| T3 audience profiling | `scripts/t3/` | `analysis/2026-11-16_t3-ddo-dataset/`, `2026-11-16_t3-baselines/`, `2026-11-17_t3-modernbert/`, `2026-11-17_t3-inferred-profiles/` |
+| T4 vote prediction | `scripts/t4/` | `analysis/2026-11-30_t4-vote-prediction/` |
+| RQ2 transfer between CMV and DDO | `scripts/t1_t2/build_common.py`, `length_baseline.py`, `transfer_scores.py`, `scripts/train_delta.py` | `analysis/2026-11-20_rq2-transfer/`, `2026-11-28_rq2-profiles/` |
+
+The main commands, from the repository root. The analysis READMEs submit the training runs with
+`sbatch -A <account> jobs/train.sub <config> <flags>` (section 3), which runs
+`python scripts/train_delta.py --dataset-config <config> <flags>`:
+
+```bash
+# T2: text only, with the voter's self-reported profile, with T3 labels filled in where the voter reported none
+python scripts/train_delta.py --dataset-config ddo_switch --bf16
+python scripts/train_delta.py --dataset-config ddo_switch --audience self --bf16
+python scripts/train_delta.py --dataset-config ddo_switch --audience filled --audience-revision t3 --bf16
+# T2: the voter's record in earlier years (extension), and training on debates through 2015 (temporal split)
+python scripts/train_delta.py --dataset-config ddo_switch --voter-record earlier --bf16
+python scripts/train_delta.py --dataset-config ddo_switch --split temporal --audience self --bf16
+# T2: baselines without the debate text, and the comparison of saved model scores
+python scripts/t1_t2/listener_baseline.py --users ddo/users.json
+python scripts/t1_t2/compare_models.py --users ddo/users.json \
+    --model "Text only=outputs/ddo_switch" --model "Text + audience=outputs/ddo_switch-audience-self"
+
+# T3: dataset, TF-IDF baselines, the ModernBERT model (--smoke: a one-minute check), profiles for every user with text
+python scripts/t3/build_dataset.py --users ddo/users.json --debates ddo/debates.json --dry-run
+python scripts/t3/baselines.py --output outputs/t3_baselines.json
+python scripts/t3/train.py --bf16
+python scripts/t3/infer_profiles.py --model outputs/t3_profiles --bf16
+
+# T4: datasets, logistic-regression baselines, late fusion, 5-fold cross-validation on frozen embeddings
+python scripts/t4/build_dataset.py --debates ddo/debates.json --users ddo/users.json --dry-run
+python scripts/t4/baselines.py --debates ddo/debates.json --users ddo/users.json --output outputs/t4_baselines.json
+python scripts/t4/train_fusion.py --dataset-config ddo_winner_politics --variant pair --seed 42
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --embed-only
+python scripts/t4/cv_frozen.py --dataset-config ddo_winner_politics --output outputs/t4_cv_politics.json
+
+# RQ2: both platforms in one format, the length baseline, training on one platform or both, scoring across platforms
+python scripts/t1_t2/build_common.py --out outputs/common
+python scripts/t1_t2/length_baseline.py --data outputs/common --output outputs/length_baseline.json
+python scripts/train_delta.py --dataset-config cmv_common --dataset-revision rq2 --bf16
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --bf16
+python scripts/train_delta.py --dataset-config joint_common --dataset-revision rq2 --bf16
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --init-from outputs/cmv_common --bf16
+python scripts/train_delta.py --dataset-config ddo_common --dataset-revision rq2 --eval-only outputs/cmv_common --tag by-cmv_common --bf16
 ```

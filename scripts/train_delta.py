@@ -8,6 +8,7 @@ validation and test predictions.
 Usage (on Gilbreth through jobs/train.sub; --smoke for a 4-step check):
   python scripts/train_delta.py --dataset-config ddo_switch --audience self --bf16 --push
   python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16 --save-scores
+  python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise --smoke  # create_dataset.py --save-dir data
   python scripts/train_delta.py --dataset-config cmv --pairwise --max-length 8192 --bf16 \
       --init-from nlp-final-project11/nlp-project-modernbert@cmv_vote_pairs_length_matched-pairwise-rev0de2ac2
   python scripts/train_delta.py --dataset-config cmv_thread_matched --dataset-revision 511ad194da7a68e25f29ee2e6407842292435107 \
@@ -24,7 +25,7 @@ from collections import defaultdict
 import numpy as np
 import torch
 import torch.nn.functional as F
-from datasets import Dataset, DatasetDict, load_dataset
+from datasets import Dataset, DatasetDict, load_dataset, load_from_disk
 from huggingface_hub import HfApi
 from transformers import (
     AutoConfig,
@@ -38,6 +39,7 @@ from transformers import (
 )
 
 from common.audience import AUDIENCE_SOURCES, add_post_ids, add_profiles
+from common.environment import require_project_environment
 from common.splits import SPLIT_KINDS, temporal_split
 from common.voter_record import RECORD_KINDS, add_records
 
@@ -78,6 +80,9 @@ def parse_args():
     ap.add_argument("--smoke", action="store_true", help="tiny/fast pipeline check")
     ap.add_argument("--bf16", action="store_true", help="train with bf16 mixed precision (default: fp32, as the T1 baseline)")
     ap.add_argument("--freeze", action="store_true", help="freeze the encoder, train only the classifier head (cheap, lower accuracy)")
+    ap.add_argument("--dataset-dir", default=None,
+                    help="load the config from <dataset-dir>/<config>, as saved by create_dataset.py --save-dir, "
+                         "instead of the Hub (no dataset access needed; --dataset-revision is then unused)")
     ap.add_argument("--max-length", type=int, default=MAX_LENGTH,
                     help="tokens read per input; a longer debate is cut at its end (default: %(default)s; "
                          "ModernBERT reads up to 8192). A run with another limit has -len<N> in its name, "
@@ -156,6 +161,17 @@ def parse_args():
         ap.error("--push-branch with --eval-only MODEL needs a --tag, or the metrics land on the branch of the "
                  "run that trained on this config")
     return args
+
+def load_config(config, revision=DATASET_REVISION, dataset_dir=None):
+    """A dataset config, from <dataset_dir>/<config> (create_dataset.py --save-dir) or else from the Hub repo at
+    `revision`; returns (DatasetDict, a description of where it came from)."""
+    if dataset_dir:
+        path = os.path.join(dataset_dir, config)
+        if not os.path.isdir(path):
+            raise SystemExit(f"{path} does not exist; build it with: python scripts/create_dataset.py "
+                             f"--sources <source> --save-dir {dataset_dir}")
+        return load_from_disk(path), path
+    return load_dataset(DATASET_REPO, config, revision=revision, token=HF_TOKEN), f"{DATASET_REPO} at revision {revision}"
 
 def split_model_ref(ref):
     """'<repo>@<branch>' -> (repo, branch); a local folder or plain repo -> (ref, None)."""
@@ -333,6 +349,7 @@ def check_classes(model, model_labels, label_names, config):
         print(f"[CLASSES] {model}: " + ", ".join(f"{a} -> {b}" for a, b in zip(model_labels, label_names)))
 
 def main():
+    require_project_environment()  # here, not on import, so scripts that only import helpers are not stopped
     args = parse_args()
     name = run_name(args)
     # smoke runs get their own dir so a real run never resumes from a smoke checkpoint
@@ -355,8 +372,9 @@ def main():
     unit = "pairs" if args.pairwise else "rows"
     print(f"[BATCH] {batch_size} per GPU x {n_gpus} GPUs x {grad_accum} accumulation = {batch_size * n_gpus * grad_accum} {unit} per step")
 
-    ds = load_dataset(DATASET_REPO, args.dataset_config, revision=args.dataset_revision, token=HF_TOKEN).rename_column("label", "labels")
-    print(f"[DATA] {args.dataset_config} at revision {args.dataset_revision}: " + ", ".join(f"{k} {len(v)}" for k, v in ds.items()))
+    ds, source = load_config(args.dataset_config, args.dataset_revision, args.dataset_dir)
+    ds = ds.rename_column("label", "labels")
+    print(f"[DATA] {args.dataset_config} from {source}: " + ", ".join(f"{k} {len(v)}" for k, v in ds.items()))
     if args.split == "temporal":  # before a smoke run picks its rows, so that it has rows in every part
         ds = temporal_split(ds)
     if args.smoke:
@@ -538,7 +556,8 @@ def main():
         for split, p in (("test", pred), ("validation", validation)):
             meta[split].add_column("logits", p.predictions.tolist()).to_parquet(f"{outputdir}/predictions_{split}{suffix}.parquet")
         with open(f"{outputdir}/test_metrics{suffix}.json", "w") as fh:
-            json.dump({"run": name, "dataset": {"config": args.dataset_config, "revision": args.dataset_revision},
+            json.dump({"run": name, "dataset": {"config": args.dataset_config, "revision": args.dataset_revision}
+                                  | ({"dir": args.dataset_dir} if args.dataset_dir else {}),
                        "split": args.split, "audience": args.audience, "voter_record": args.voter_record,
                        "shuffled_audience": args.shuffle_audience, "seed": args.seed,
                        "model": (args.eval_only or model_repo) if evaluate_only else (args.init_from or MODEL_NAME),
