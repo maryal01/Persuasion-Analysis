@@ -1,0 +1,14 @@
+{
+  "loss": 2.2972068786621094,
+  "accuracy": 0.5,
+  "macro_f1": 0.3333333333333333,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "auroc": 0.5797589199948677,
+  "pairwise_acc": 0.6638733705772812,
+  "runtime": 25.5597,
+  "samples_per_second": 84.039,
+  "steps_per_second": 84.039,
+  "pairwise_acc_shorter_won": 0.6160714285714286
+}
