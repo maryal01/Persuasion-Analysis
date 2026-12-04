@@ -82,7 +82,7 @@ mean and the sample standard deviation.
 | Rows | Command | Needs |
 |---|---|---|
 | LR (reply timing) | `python scripts/t1_t2/timing_baseline.py --pairs cmv/pairs.jsonl` (pairwise accuracy 65.5%, AUROC 0.650, about 15 s) | public |
-| Longer reply wins | `python scripts/vote_runs_report.py --baseline cmv@main` | token |
+| LR (length features), longer reply wins | `python scripts/t1_t2/build_common.py --out outputs/common`, then `python scripts/t1_t2/length_baseline.py --data outputs/common --output outputs/length_baseline.json` (trained on CMV, tested on CMV: 52.9% pairwise, AUROC 0.523); `python scripts/vote_runs_report.py --baseline cmv@main` prints the share of pairs the longer reply wins (52.9%) | token |
 | MB (text), MB (text + profile) | `python scripts/train_delta.py --dataset-config cmv_common --dataset-revision rq2 --bf16 --seed S`, and the same with `--audience inferred --audience-revision t3`; see `analysis/2026-11-20_rq2-transfer/`, `analysis/2026-11-28_rq2-profiles/` | token, GPU |
 | Pairwise training block (five rows) | the commands below, then `scripts/t1_seed_report.py` | GPU; a token only for the last two rows |
 

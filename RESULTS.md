@@ -2,6 +2,134 @@
 
 Test-set results for each trained model. Each row is one training run; add new rows as runs finish.
 
+## The report's main tables
+
+The tables below are copied from the report (`reportv2.tex`), so that the numbers printed there are in one place. Each is produced by the runs in the sections that follow; the list under a table says where.
+
+### T1: reply ranking
+
+| Model | Pairwise Acc. (%) | AUROC |
+|---|---|---|
+| Random | 50.0 | .500 |
+| LR (length features) | 52.9 | .523 |
+| LR (reply timing) | 65.5 | **.650** |
+| MB (text) | 67.3 | .648 |
+| MB (text + profile) | 67.0 | .648 |
+
+**Pairwise Training**
+
+| Model | Pairwise Acc. (%) | AUROC |
+|---|---|---|
+| MB (pairwise) | 67.5 | .588 |
+| Vote pretraining | 67.1 | .606 |
+| Length-matched pretraining | 67.8 | .594 |
+| MB (+ OP replies) | 67.7 | .604 |
+| Two-stage pretraining + OP | **68.1** | .607 |
+
+*T1 results on 1,074 test pairs. ModernBERT (MB) results are averaged over three seeds.*
+
+Sources:
+- **Random:** chance (50%).
+- **LR (length features):** `scripts/t1_t2/length_baseline.py` fitted on CMV and tested on CMV: 52.9% pairwise, AUROC 0.523 (the 0.516 in the RQ2 section below is the same model fitted on DDO).
+- **LR (reply timing):** `scripts/t1_t2/timing_baseline.py`, section "Report tables: filled cells".
+- **MB (text), MB (text + profile):** the "CMV only" rows of the RQ2 section below (text only, and with the inferred profile).
+- **Pairwise training block:** section "T1: vote pretraining, three seeds" below (mean over seeds 42, 43, 44).
+
+### T2: stance change
+
+**Decided Voters**
+
+| Model | AUROC | F1 |
+|---|---|---|
+| LR (initial stance + year) | 0.643 | 0.154 |
+| LR (profile) | 0.677 | 0.175 |
+| MB (text) | 0.708 | 0.200 |
+| MB (text + profile) | 0.744 | 0.241 |
+| MB (text + filled profile) | **0.764** | **0.253** |
+
+**Earlier Voting History**
+
+| Model | AUROC | F1 |
+|---|---|---|
+| LR (voting history) | 0.674 | 0.164 |
+| MB (text + voting history) | **0.766** | **0.256** |
+
+**Initially Tied Voters**
+
+| Model | Macro-F1 |  |
+|---|---|---|
+| Majority (Tie) | 0.319 |  |
+| LR (year) | **0.382** |  |
+| LR (profile) | 0.342 |  |
+| MB (text) | 0.374 |  |
+| MB (text + profile) | 0.380 |  |
+
+*T2 results on 5,845 decided (368 switches) and 7,091 initially tied votes. F1 is for the switched class. ModernBERT results average three seeds.*
+
+Sources:
+- **Decided voters:** `ddo_switch`; MB rows in the T2 section below and `analysis/2026-11-20_t2-audience-filled/`; LR rows in `analysis/2026-11-16_t2-listener-baseline/`, with the F1 of the switched class from section "Report tables: filled cells".
+- **Earlier voting history:** LR from the same listener baseline (earlier years only); MB with three seeds from section "Report tables: filled cells".
+- **Initially tied voters:** `ddo_undecided`; the majority, year and profile logistic regressions in `analysis/2026-11-16_t2-listener-baseline/`, the ModernBERT rows in `analysis/2026-11-19_t2-undecided-audience/` and the T2 section below.
+
+### T4: vote prediction
+
+| Model | Politics Acc. | Politics AUROC | Religion Acc. | Religion AUROC |
+|---|---|---|---|---|
+| Majority | 54.5 | 0.500 | 57.6 | 0.500 |
+| MLP (user) | 69.4 | 0.756 | 59.1 | 0.613 |
+| MB (text) | 64.5 | 0.684 | 60.1 | 0.631 |
+| MB (text + user) | **72.8** | **0.783** | 61.6 | 0.662 |
+| LR (match + linguistic) | **72.8** | 0.782 | **66.4** | **0.716** |
+
+*T4 results from five-fold debate-disjoint cross-validation. LR adapts Durmus and Cardie (2018) using different fold assignments. Accuracy is in %.*
+
+Sources:
+- Section "T4: DDO vote prediction" below and `analysis/2026-11-30_t4-vote-prediction/`.
+
+### T5: malleability
+
+**Before Discussion (T5a)**
+
+| Model | Author features | Historical text | Historical counts |
+|---|---|---|---|
+| LR (date) | .589 | .642 | .645 |
+| LR (post) | .564 | .593 | .617 |
+| LR (audience) | .726 | .553 | .686 |
+| MB (post) | .593 | .633 | .642 |
+| MB (post + audience) | .706 | .657 | .705 |
+| LR (post + aud. + date) | **.731** | .665 | .712 |
+| MB (post + aud. + date) | .722 | **.673** | **.718** |
+
+**Discussion-Conditioned (T5b)**
+
+| Model | AUROC |
+|---|---|
+| LR (date + thread structure) | .665 |
+| MB (post + discussion) | .715 |
+| MB (post + discussion + history) | .717 |
+| MB (vote-pretrained) | .691 |
+| Six-model ensemble + date | **.737** |
+
+*T5 test AUROC. T5a uses three test sets (770, 2,588, and 923 posts); T5b uses the same 2,588 historical-text posts with current discussions.*
+
+Sources:
+- Sections "T5" below, including "T5: the posting date added to the audience rows" (the "post + aud. + date" rows); the historical-text column: `analysis/2026-11-23_t5_thread_history/` (ModernBERT post .633, post + history .657) and `analysis/2026-12-02_t5_date_rows/`; the counts column: `analysis/2026-11-30_t5_delta_count/`; T5b: `analysis/2026-12-01_t5b-thread-runs/` (the vote-pretrained row is `cmv_thread_matched-from-cmv_vote_pairs_all-pairwise`, seed 42).
+
+### Cross-platform transfer
+
+| Training data | DDO (AUROC) Text only | DDO (AUROC) +Prof. | CMV (Acc.) Text only | CMV (Acc.) +Prof. |
+|---|---|---|---|---|
+| LR (length) | 0.532 | -- | 52.9 | -- |
+| DDO only | **0.703** | 0.729 | 58.2 | 57.6 |
+| CMV only | 0.586 | 0.589 | **67.3** | **67.0** |
+| CMV → DDO | 0.700 | **0.736** | 60.5 | 59.9 |
+| Joint training | 0.700 | 0.735 | 67.2 | 66.4 |
+
+*Cross-platform transfer with inferred profiles (+Prof.). ModernBERT results average three seeds. CMV accuracy is in %. Length baselines train on the opposite platform.*
+
+Sources:
+- Section "RQ2: transfer between CMV and DDO" below (the length row fits on the opposite platform).
+
 ## T1: CMV persuasion (`cmv`)
 
 The first run below (66.1%, 1,019 pairs, split of branch `t1-t2`) is the earliest T1 run. The current T1 results (1,074 test pairs, `cmv` of Hub branch `main`, three seeds) are in the section "T1: vote pretraining, three seeds" below.
@@ -64,7 +192,6 @@ Mean ± sample standard deviation (ddof=1) over the three seeds. Percent.
 
 - **First vote model without T1 training** (Hub branch `cmv_vote_pairs_all-pairwise`, evaluation only, fp32): 58.19% pairwise on T1, 22.22% on the pairs whose delta reply is the shorter one, AUROC 0.5303 (the analysis README gave 58.2 / 22.4 from the job log).
 - **Longer reply wins** on the test split of `cmv_vote_pairs_all` (9,693 pairs): 69.19% (delta pairs 69.98%, vote pairs 68.00%), words counted as `train_delta.py` counts them.
-- The original seed-42 runs of the first two rows of the table above (Scholar jobs 495819 and 495817, 2 GPUs, other code; job logs in `analysis/2026-12-01_vote-pretraining/first_experiment_logs/`) gave 67.6% / AUROC 0.595 and 67.9% / 0.606. They are not used in the table, whose seed 42 is a rerun in the setup of seeds 43 and 44.
 - Details and commands: `analysis/2026-12-03_fill-report-tables/` and `analysis/2026-12-01_vote-pretraining/`.
 
 ## Report tables: filled cells (T1 timing AUROC, T2 F1, T5 date rows)
