@@ -28,3 +28,32 @@ The reruns reproduce the AUROCs already in the tables (0.643, 0.674, 0.767, 65.5
 
 ### Next step
 Commit and push the branch if wanted.
+
+## 2026-12-04 12:00 - Sources of two first-experiment numbers (vote model no T1 training, longer reply wins)
+
+### Goal
+Give a source to 58.2 / 22.4 (vote model on T1 without T1 training) and 69.2% (longer reply wins on the vote test set).
+
+### Setup / inputs
+Eval-only of the Hub model `nlp-project-modernbert-cmv_vote_pairs_all-pairwise` on `cmv` (GPU 0 of porsche, fp32, batch 1, code a783fde); a count over the test split of `cmv_vote_pairs_all@511ad19`.
+
+### Command
+See `analysis/2026-12-03_fill-report-tables/README.md`, last section.
+
+### Files changed
+`analysis/2026-12-03_fill-report-tables/` (README, `vote_test_longer_reply_wins`, `vote_test_length_baseline.py`, one metrics JSON).
+
+### Outputs
+`/data/datasets/tezcanb/work/vp-seeds/outputs/cmv-pairwise-eval-from-cmv_vote_pairs_all-pairwise/`; log in `/data/datasets/tezcanb/nlp_outputs/fill_tables/`.
+
+### Result summary
+58.19 / 22.22 (AUROC 0.5303); longer reply wins 69.19 (delta 69.98, votes 68.00). Both match the README (shorter won 22.4 vs 22.2).
+
+### Errors / issues
+None. ferrari is not reachable from porsche (SSH key missing), so nothing ran there.
+
+### Interpretation
+The README numbers are reproducible.
+
+### Next step
+Commit; decide whether to use the original seed-42 AUROCs from the job logs (0.5950, 0.6062).

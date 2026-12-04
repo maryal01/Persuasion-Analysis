@@ -1,0 +1,15 @@
+{
+  "loss": 1.1874263286590576,
+  "model_preparation_time": 0.002,
+  "accuracy": 0.5125698324022346,
+  "macro_f1": 0.42774292457331153,
+  "precision": 0.507101525512888,
+  "recall": 0.8975791433891993,
+  "f1": 0.6480672268907562,
+  "auroc": 0.5303170590458752,
+  "pairwise_acc": 0.5819366852886406,
+  "runtime": 99.6153,
+  "samples_per_second": 21.563,
+  "steps_per_second": 21.563,
+  "pairwise_acc_shorter_won": 0.2222222222222222
+}

@@ -49,3 +49,13 @@ Timing variants (same protocol): first comment 0.650 / pairwise 65.55%; first an
 - **T1 timing AUROC 0.650 is higher than the text models' 0.648.** It is a row-wise AUROC pooled over posts and the timing feature is a strong cue (the branch that answers earlier wins in 65.5% of the pairs). Not a text result.
 - **Seed:** the T2 ModernBERT cell is one run (seed 42), the T2 LR cells and the T1 timing cell are deterministic. The T5 cells were not rerun here and come from `analysis/2026-12-02_t5_date_rows/` (run on ferrari; their models and logs are not on this machine).
 - Outputs of the evaluation run: `outputs/ddo_switch-record-earlier/` in the worktree; log in `/data/datasets/tezcanb/nlp_outputs/fill_tables/`.
+
+## Sources of two first-experiment numbers (added 4 December 2026)
+The vote-pretraining README, section 1, gave two numbers without a recomputable source; both were reproduced.
+
+| number | README | recomputed | how |
+|---|---|---|---|
+| vote model, no T1 training: T1 pairwise acc. / shorter won | 58.2 / 22.4 | 58.19 / 22.22 (AUROC 0.5303) | `train_delta.py --dataset-config cmv --pairwise --eval-only --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise --batch-size 1 --save-scores` (fp32 as in the README command, 1 GPU, branch `vote-pretraining` code `a783fde`); metrics in `results/t1_vote_model_no_t1_training_eval_only_metrics.json` |
+| longer reply wins on `cmv_vote_pairs_all` test (9,693 pairs): all / delta / votes | 69.2 / 70.0 / 68.0 | 69.19 / 69.98 / 68.00 | `vote_test_length_baseline.py --revision 511ad19` (words as `train_delta.py` counts them); output in `results/vote_test_longer_reply_wins.txt` |
+
+The shorter-won value differs by 0.2 points (about one pair) from the README; the cause was not investigated (fp32 numerics or the code of that time).

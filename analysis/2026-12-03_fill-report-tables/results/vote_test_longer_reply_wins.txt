@@ -1,0 +1,3 @@
+  longer reply wins, all     : 69.19% of 9693 pairs
+  longer reply wins, delta   : 69.98% of 5846 pairs
+  longer reply wins, votes   : 68.00% of 3847 pairs
