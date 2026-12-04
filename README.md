@@ -59,6 +59,7 @@ Beyond the quick start:
   |---|---|---|
   | `cmv-pairwise-from-cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs, then T1 (`cmv`) | 0.680 on `cmv` |
   | `cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs only, no T1 training | 0.602 on `cmv` |
+  | `cmv_vote_pairs_all-pairwise` | every vote pair (the first vote model), no T1 training; the start of the T1 vote-pretraining row | 0.582 on `cmv` |
   | `cmv_discussion-pairwise-rev9329496` | T1 with the OP's replies put back (`--sources cmv_discussion`) | 0.682 on `cmv_discussion` |
 - **Results** of every run are in `RESULTS.md`, and each analysis is in `analysis/<date>_<name>/README.md` with
   its exact commands. Section 3 has the Slurm job files the project trained with.
