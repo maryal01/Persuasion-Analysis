@@ -393,6 +393,21 @@ The date is a control (it describes the year, not the OP); these runs fill the "
 | Author features (770 posts) | ModernBERT: post + LIWC + Receptiviti + date (3 seeds) | 0.722 ± 0.004 |
 | History as text (2,588 posts) | ModernBERT: post + history + date (3 seeds) | 0.673 ± 0.001 |
 
+### T5 with the discussion (`cmv_thread_matched`, `cmv_thread_history`)
+
+T5b: the post and the discussion up to the OP's first award attempt. Test set: 2,588 threads of 1,816 OPs (49.2% delta), split by OP; each delta thread's turn count goes to one no-delta thread, which is cut to it. ModernBERT-base, seeds 43 to 45. Test AUROC; intervals are 95%, from 2,000 bootstrap resamples of test OPs. All runs, the subgroups and the first build, whose thread length leaked the label, are in `analysis/2026-12-01_t5b-thread-runs/`.
+
+| Input | Test AUROC |
+|---|---|
+| Posting date + thread shape, no text (logistic regression) | 0.665 [0.643, 0.689] |
+| ModernBERT: post + discussion (`cmv_thread_matched`, mean of 3 seeds) | 0.715 (sd 0.011) |
+| ModernBERT: OP's earlier CMV texts + post + discussion (`cmv_thread_history`, mean of 3 seeds) | 0.717 (sd 0.004) |
+| Ensemble of the six runs | 0.733 [0.713, 0.754] |
+| Ensemble of the six runs + posting date | 0.737 [0.715, 0.757] |
+
+- Do not compare with the T5 tables above: the test sets differ, and here the model reads the discussion.
+- Part of the signal is how threads end: where the OP never replied (442 of the 2,588 threads), date and shape alone reach 0.811; where the OP replied at least once, the post + discussion ensemble reaches 0.692 against 0.621 without text.
+
 ## RQ2: transfer between CMV and DDO (`ddo_common`, `cmv_common`, `joint_common`)
 
 Both tasks in one format: the claim, the listener's position before, and the arguments for the other
