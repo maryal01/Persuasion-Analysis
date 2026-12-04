@@ -66,6 +66,10 @@ sbatch jobs/scholar.sub cmv --pairwise --bf16
 sbatch jobs/scholar.sub cmv --pairwise --bf16 --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise
 sbatch jobs/scholar.sub cmv --pairwise --eval-only --init-model nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise
 ```
+Posting-time baseline of section 1 (Webis-CMV-20 `pairs.jsonl` in `cmv/`; about 15 seconds):
+```bash
+python scripts/t1_t2/timing_baseline.py --pairs cmv/pairs.jsonl
+```
 Tables below (every number of the second experiment; about 5 minutes, the baselines download the test splits):
 ```bash
 LM=cmv_vote_pairs_length_matched-pairwise-rev0de2ac2
@@ -105,11 +109,13 @@ From the job logs (these T1 runs were not pushed, so they cannot be recomputed o
 | model | T1 acc. | T1 shorter won |
 |---|---|---|
 | longer reply wins | 52.9 | 0.0 |
-| earlier reply wins (logistic regression on posting times) | 65.5 | - |
+| earlier reply wins (logistic regression on posting times; `scripts/t1_t2/timing_baseline.py`) | 65.5 | - |
 | ModernBERT, row-wise (`cmv`) | 67.3 | - |
 | ModernBERT, pairwise (`cmv-pairwise`) | 67.6 | 57.7 |
 | vote model, no T1 training | 58.2 | 22.4 |
 | vote model, then T1 | 67.9 | 60.1 |
+
+The posting-time baseline reads no text: a logistic regression on log(seconds between the post and the reply's first comment), fit on the training rows. It ranks the earlier reply higher, so its pairwise accuracy is that of "the earlier reply wins": 65.5% (95% interval 62.3-68.8). Its row-wise test AUROC is 0.650 (0.624-0.675; both intervals resample the 615 test posts), against 0.648 (0.628-0.670) for ModernBERT trained on CMV alone, the mean of three seeds on the same 2,148 test replies (`cmv_common` in `analysis/2026-11-20_rq2-transfer/`).
 
 On its own test set (9,693 pairs) the vote model reaches 71.1% (shorter won 23.7%), where the longer reply wins 69.2%: 70.5% on delta pairs (longer reply 70.0%), 72.1% on vote pairs (longer reply 68.0%).
 
@@ -175,7 +181,7 @@ The discussion models on T1 with the OP's replies (`cmv_discussion`), without an
 - One seed per run. Intervals resample posts; the report resamples OPs, which can give somewhat wider intervals.
 - "No T1 training" means no training on T1's pairs. Stage 1 and stage 2 contain delta pairs (a delta reply or case against its highest-scored rivals of similar size), so these models have seen delta labels, but from other pairs than T1's topic-matched ones and from no T1 validation or test post.
 - The length baselines count words as `train_delta.py` does (whitespace tokens of the reply). The length match of the datasets uses `[A-Za-z0-9']+` words, so on the length-matched splits the longer reply wins 49.6-51.2% here.
-- The first experiment's numbers come from its job logs and the report; the per-kind vote-test numbers come from a later `--eval-only` job. Only its vote model is on the Hub.
+- The first experiment's numbers come from its job logs and the report, except the posting-time baseline, which `timing_baseline.py` recomputes; the per-kind vote-test numbers come from a later `--eval-only` job. Only its vote model is on the Hub.
 - All 25 branches were uploaded on 1 December 2026 between 15:05 and 15:06 UTC. The job ids were not recorded, so these runs have no rows in `RESULTS.md` yet.
 - The model repo is public: models, metrics and test scores (pair and post ids, labels, scores; no text). `config.json` and `training_args.bin` of every branch were checked for Hugging Face tokens; none found.
 - The dataset builders (`build_cmv_vote_pairs_all`, `build_cmv_case_pairs`, `build_cmv_discussion`, `build_cmv_discussion_pairs`) are in `scripts/create_dataset.py` of a working copy and not committed to this branch yet.
