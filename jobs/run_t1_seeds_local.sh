@@ -4,6 +4,10 @@
 # on the Hub (no pretraining is repeated) and does not --push anything. Each run writes outputs/<run>/
 # (run names carry -seed<N>, so seed 42's outputs and Hub branches are never overwritten).
 #
+# Ran at commit 3aa6fb8 (branch vote-pretraining-seeds), with the train_delta.py from before the merge with main.
+# On main that script names --init-model --init-from and reads 4,096 tokens unless --max-length 8192 is passed,
+# so this file does not run unchanged there: to rerun it, check out 3aa6fb8.
+#
 # Usage (from the repo root; token in ~/.cache/huggingface/token or HF_TOKEN):
 #   bash jobs/run_t1_seeds_local.sh smoke      # 4-step pipeline check of the two-stage config
 #   bash jobs/run_t1_seeds_local.sh            # all 10 runs, one per free GPU in GPUS

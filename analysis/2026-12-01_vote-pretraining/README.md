@@ -186,6 +186,7 @@ Seeds 43 and 44 were added on 3 December 2026 for the configurations below, reus
 bash jobs/run_t1_seeds_local.sh
 python -I scripts/t1_seed_report.py --out-dir /data/datasets/tezcanb/nlp_outputs/t1_vote_seeds
 ```
+- Both scripts ran at commit `3aa6fb8` (branch `vote-pretraining-seeds`), with the `train_delta.py` from before the merge with `main`. They pass `--init-model` and rely on its 8,192-token default; on `main` the option is `--init-from` and the default is 4,096 tokens (`--max-length 8192`), so they do not run unchanged there. To rerun them, check out `3aa6fb8`.
 
 ### Summary
 - **Vote pretraining does not raise T1**, with or without length matching: 67.9% and 68.0% after T1 training, against 67.6% for T1 alone. Every model trained on T1 at the end lands at 67.5-68.6%, within one single-run interval.
