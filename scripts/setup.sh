@@ -3,17 +3,21 @@
 # requirements.txt, then a check of what the machine can run (GPU or not, Hugging Face access), and
 # optionally the Webis-CMV-20 files that scripts/create_dataset.py reads.
 #
-# Usage, from the repository root (Python 3.10 or newer; 3.12 is what the project used):
-#   bash scripts/setup.sh                      # creates .venv/ with the first Python 3.10+ it finds
-#   PYTHON=/path/to/python3.12 bash scripts/setup.sh    # or with this interpreter
+# Usage, from the repository root (setup.sh at the top level calls this script from any folder):
+#   bash scripts/setup.sh                      # creates .venv/ with uv, or else with the first Python 3.10+ it finds
+#   PYTHON=3.11 bash scripts/setup.sh          # with uv: another Python version (default 3.12, what the project used)
+#   PYTHON=/path/to/python3.12 bash scripts/setup.sh    # or this interpreter (with or without uv)
 #   bash scripts/setup.sh --venv ~/envs/persuasion
 #   bash scripts/setup.sh --data               # also downloads Webis-CMV-20 pairs.jsonl into cmv/ (18 MB)
 #   bash scripts/setup.sh --data --threads     # and threads.jsonl (661 MB, 3.9 GB unpacked; cmv_thread* configs)
 # Then: source .venv/bin/activate
 #
-# Without PYTHON, it uses the first of python3.12, python3.11, python3.10, python3.13, python3.14 and python3
-# that is 3.10 or newer. Apart from pip's cache it writes only inside the repository and the --venv folder;
-# rerunning it is safe.
+# With uv installed (as in the course's grading container) the environment is made by `uv venv` and
+# `uv pip install`; uv downloads the Python itself, so the machine needs none. Without uv, it uses PYTHON or
+# the first of python3.12, python3.11, python3.10, python3.13, python3.14 and python3 that is 3.10 or newer,
+# with `python -m venv` and pip. The data files are downloaded and unpacked by the environment's Python, so
+# neither curl nor bunzip2 is needed. Apart from the uv or pip cache it writes only inside the repository and
+# the --venv folder; rerunning it is safe.
 set -euo pipefail
 
 VENV=.venv
@@ -21,7 +25,7 @@ DATA=false
 THREADS=false
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --venv) VENV=$2; shift 2 ;;
+        --venv) VENV=${2:?--venv needs a folder}; shift 2 ;;
         --data) DATA=true; shift ;;
         --threads) THREADS=true; shift ;;
         -h|--help) sed -n '2,/^set -euo/p' "$0" | grep '^#' | cut -c3-; exit 0 ;;
@@ -34,35 +38,46 @@ if [[ ! -f requirements.txt || ! -f scripts/train_delta.py ]]; then
     exit 1
 fi
 
-new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; }
-if [[ -n ${PYTHON:-} ]]; then
-    if ! new_enough "$PYTHON"; then
-        echo "PYTHON=$PYTHON is missing or older than 3.10." >&2
-        exit 1
-    fi
-else  # python3 itself is older on some systems (e.g. 3.9)
-    for candidate in python3.12 python3.11 python3.10 python3.13 python3.14 python3; do
-        if command -v "$candidate" >/dev/null && new_enough "$candidate"; then
-            PYTHON=$candidate
-            break
-        fi
-    done
-    if [[ -z ${PYTHON:-} ]]; then
-        echo "No Python 3.10 or newer found (python3 is $(python3 --version 2>&1))." >&2
-        echo "Install one (python.org, a package manager, conda, pyenv or uv), then rerun, naming it if needed:" >&2
-        echo "  PYTHON=/path/to/python3.12 bash scripts/setup.sh" >&2
-        exit 1
-    fi
-fi
-
 # 1. Environment
-if [[ ! -x $VENV/bin/python ]]; then
-    echo "== creating $VENV with $("$PYTHON" --version)"
-    "$PYTHON" -m venv "$VENV"
+if command -v uv >/dev/null; then
+    # uv creates the environment and installs into it; it fetches the Python too when the machine has none
+    # (the grading container ships uv but no Python)
+    if [[ ! -x $VENV/bin/python ]]; then
+        echo "== creating $VENV with uv (Python ${PYTHON:-3.12})"
+        uv venv --python "${PYTHON:-3.12}" "$VENV"
+    fi
+    echo "== installing requirements.txt into $VENV with uv (torch alone is about 1 GB on Linux)"
+    uv pip install --python "$VENV/bin/python" -r requirements.txt
+else
+    echo "== uv is not installed: using python -m venv and pip"
+    new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; }
+    if [[ -n ${PYTHON:-} ]]; then
+        if ! new_enough "$PYTHON"; then
+            echo "PYTHON=$PYTHON is missing or older than 3.10." >&2
+            exit 1
+        fi
+    else  # python3 itself is older on some systems (e.g. 3.9)
+        for candidate in python3.12 python3.11 python3.10 python3.13 python3.14 python3; do
+            if command -v "$candidate" >/dev/null && new_enough "$candidate"; then
+                PYTHON=$candidate
+                break
+            fi
+        done
+        if [[ -z ${PYTHON:-} ]]; then
+            echo "No uv and no Python 3.10 or newer found (python3 is $(python3 --version 2>&1))." >&2
+            echo "Install uv (https://docs.astral.sh/uv/) or a Python 3.10+, then rerun, naming the Python if needed:" >&2
+            echo "  PYTHON=/path/to/python3.12 bash scripts/setup.sh" >&2
+            exit 1
+        fi
+    fi
+    if [[ ! -x $VENV/bin/python ]]; then
+        echo "== creating $VENV with $("$PYTHON" --version)"
+        "$PYTHON" -m venv "$VENV"
+    fi
+    "$VENV/bin/python" -m pip install --quiet --upgrade pip
+    echo "== installing requirements.txt into $VENV (torch alone is about 1 GB on Linux)"
+    "$VENV/bin/python" -m pip install --quiet -r requirements.txt
 fi
-"$VENV/bin/python" -m pip install --quiet --upgrade pip
-echo "== installing requirements.txt into $VENV (torch alone is about 1 GB on Linux)"
-"$VENV/bin/python" -m pip install --quiet -r requirements.txt
 
 # 2. What this machine can run
 echo "== checking the environment"
@@ -107,9 +122,25 @@ download() {  # download <file in the Webis-CMV-20 Zenodo record>: into cmv/, un
         return
     fi
     mkdir -p cmv
-    echo "== downloading $file from Zenodo (Webis-CMV-20, CC BY 4.0)"
-    curl -L --fail --progress-bar -o "cmv/$file" "https://zenodo.org/records/3778298/files/$file?download=1"
-    bunzip2 -f "cmv/$file"
+    echo "== downloading $file from Zenodo (Webis-CMV-20, CC BY 4.0) and unpacking it into $out"
+    # with the environment's Python, not curl and bunzip2: the grading container has no curl
+    "$VENV/bin/python" - "https://zenodo.org/records/3778298/files/$file?download=1" "$out" <<'EOF'
+import bz2, os, sys, urllib.request
+
+url, out = sys.argv[1], sys.argv[2]
+part = out + ".part"  # renamed when complete, so an interrupted download is not taken for the file
+megabyte = 1 << 20
+done, next_report = 0, 256 * megabyte
+with urllib.request.urlopen(url, timeout=120) as response, bz2.open(response) as unpacked, open(part, "wb") as target:
+    while chunk := unpacked.read(megabyte):
+        target.write(chunk)
+        done += len(chunk)
+        if done >= next_report:
+            print(f"   {done // megabyte} MB unpacked", file=sys.stderr)
+            next_report += 256 * megabyte
+os.replace(part, out)
+print(f"   {out}: {done / megabyte:.0f} MB")
+EOF
 }
 if $DATA; then
     download pairs.jsonl.bz2

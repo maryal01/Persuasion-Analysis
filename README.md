@@ -2,16 +2,18 @@
 
 ## Quick start
 
-Needs Linux or macOS with bash, Python 3.10 or newer, and an internet connection (the packages, the public models
-and the corpus come from PyPI, the Hugging Face Hub and Zenodo); see [Setup](#setup) for other systems. Run
+Needs Linux or macOS with bash, [uv](https://docs.astral.sh/uv/) or Python 3.10 or newer, and an internet
+connection (the packages, the public models and the corpus come from PyPI, the Hugging Face Hub and Zenodo); see
+[Setup](#setup) for other systems. Run
 everything from the repository root, in the environment of step 1. Steps 1–3 need no GPU and no Hugging Face
 token. Full training (the last command) needs a CUDA GPU; if it runs out of memory, lower `--batch-size` to 2 or 1
 (the gradient accumulation keeps 32 rows, or pairs, per optimizer step).
 
 ```bash
-# 1. environment: a virtual environment in .venv/ from the first Python 3.10+ found, with requirements.txt,
-#    a check of the GPU and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl (18 MB) unpacked into cmv/
-bash scripts/setup.sh --data
+# 1. environment: a virtual environment in .venv/ with requirements.txt, made by uv (or, without uv, from the
+#    first Python 3.10+ found), a check of the GPU and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl
+#    (18 MB) unpacked into cmv/
+bash setup.sh --data
 source .venv/bin/activate
 
 # 2. inference: which of two replies is more persuasive? The model is T1 after vote pretraining, from the
@@ -166,18 +168,24 @@ debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
 
 ## Setup
 
-`bash scripts/setup.sh` sets the project up on any Linux or macOS machine with bash and Python 3.10+
-(`--help` lists its options). It
-- uses `$PYTHON` if set, or else the first of `python3.12`, `python3.11`, `python3.10`, `python3.13`, `python3.14`
-  and `python3` that is 3.10 or newer;
-- creates a virtual environment in `.venv/` (or `--venv <dir>`) and installs `requirements.txt` into it;
+`bash setup.sh` sets the project up on any Linux or macOS machine with bash and either uv or Python 3.10+
+(`--help` lists its options). `setup.sh` at the top level can be run from any folder and calls
+`scripts/setup.sh`, which does the work. It
+- with [uv](https://docs.astral.sh/uv/) installed (as in the course's grading container), creates the virtual
+  environment with `uv venv` and installs `requirements.txt` with `uv pip install`; uv downloads Python 3.12
+  itself (or the version or interpreter in `$PYTHON`), so the machine needs no Python;
+- without uv, uses `$PYTHON` if set, or else the first of `python3.12`, `python3.11`, `python3.10`, `python3.13`,
+  `python3.14` and `python3` that is 3.10 or newer, with `python -m venv` and pip;
+- puts the environment in `.venv/` (or `--venv <dir>`);
 - reports whether PyTorch sees a CUDA GPU (or Apple's MPS), whether the public model repo is reachable, and
   whether your Hugging Face token can read the private dataset repo;
-- with `--data`, downloads Webis-CMV-20's `pairs.jsonl` into `cmv/`, and with `--threads` also `threads.jsonl`.
+- with `--data`, downloads Webis-CMV-20's `pairs.jsonl` into `cmv/`, and with `--threads` also `threads.jsonl`
+  (with the environment's Python, so neither curl nor bunzip2 is needed).
 
-Apart from pip's download cache, it writes only inside the repository and the `--venv` folder. Rerunning it is
-safe: it keeps an existing environment and existing data files. If no Python 3.10+ is installed, install one
-(python.org, a package manager, conda, pyenv or uv) and point to it: `PYTHON=/path/to/python3.12 bash scripts/setup.sh`.
+Apart from the uv or pip download cache, it writes only inside the repository and the `--venv` folder. Rerunning
+it is safe: it keeps an existing environment and existing data files. If neither uv nor a Python 3.10+ is
+installed, install uv, or a Python (python.org, a package manager, conda, pyenv) and point to it:
+`PYTHON=/path/to/python3.12 bash setup.sh`.
 
 Without bash (e.g. Windows outside WSL), or in an environment you already have (e.g. conda), install the
 requirements by hand into Python 3.10+:
