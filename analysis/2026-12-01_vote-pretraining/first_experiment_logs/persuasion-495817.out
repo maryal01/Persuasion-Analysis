@@ -1,0 +1,108 @@
+Fri Nov 27 03:22:56 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A40                     Off |   00000000:3B:00.0 Off |                    0 |
+|  0%   50C    P8             31W /  300W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA A40                     Off |   00000000:AF:00.0 Off |                    0 |
+|  0%   49C    P8             30W /  300W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+*****************************************
+Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+*****************************************
+[BATCH] 1 per GPU x 2 GPUs x 16 accumulation = 32 pairs per step
+[BATCH] 1 per GPU x 2 GPUs x 16 accumulation = 32 pairs per step
+[CLASSES] nodelta=8178 (weight 1.00), delta=8178 (weight 1.00)
+[CLASSES] nodelta=8178 (weight 1.00), delta=8178 (weight 1.00)
+[PAIRWISE] 8178 training pairs from 16356 rows
+[INIT] starting from nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise
+[PRECISION] bf16 mixed precision
+[INIT] starting from nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise
+[PRECISION] bf16 mixed precision
+{'loss': '0.6634', 'grad_norm': '1.334', 'learning_rate': '1.937e-05', 'epoch': '0.09782'}
+{'loss': '0.6247', 'grad_norm': '1.701', 'learning_rate': '1.872e-05', 'epoch': '0.1956'}
+{'loss': '0.6184', 'grad_norm': '2.6', 'learning_rate': '1.807e-05', 'epoch': '0.2935'}
+{'loss': '0.6132', 'grad_norm': '1.348', 'learning_rate': '1.742e-05', 'epoch': '0.3913'}
+{'loss': '0.605', 'grad_norm': '4.085', 'learning_rate': '1.677e-05', 'epoch': '0.4891'}
+{'loss': '0.6368', 'grad_norm': '1.471', 'learning_rate': '1.612e-05', 'epoch': '0.5869'}
+{'loss': '0.6244', 'grad_norm': '1.737', 'learning_rate': '1.547e-05', 'epoch': '0.6848'}
+{'loss': '0.5926', 'grad_norm': '2.375', 'learning_rate': '1.482e-05', 'epoch': '0.7826'}
+{'loss': '0.5988', 'grad_norm': '2.661', 'learning_rate': '1.417e-05', 'epoch': '0.8804'}
+{'loss': '0.6096', 'grad_norm': '1.528', 'learning_rate': '1.352e-05', 'epoch': '0.9782'}
+{'loss': '0.565', 'grad_norm': '2.467', 'learning_rate': '1.286e-05', 'epoch': '1.074'}
+{'loss': '0.5172', 'grad_norm': '2.886', 'learning_rate': '1.221e-05', 'epoch': '1.172'}
+{'loss': '0.5289', 'grad_norm': '2.717', 'learning_rate': '1.156e-05', 'epoch': '1.27'}
+{'loss': '0.5217', 'grad_norm': '3.791', 'learning_rate': '1.091e-05', 'epoch': '1.368'}
+{'loss': '0.4874', 'grad_norm': '4.247', 'learning_rate': '1.026e-05', 'epoch': '1.466'}
+{'loss': '0.5238', 'grad_norm': '3.839', 'learning_rate': '9.609e-06', 'epoch': '1.563'}
+{'loss': '0.5033', 'grad_norm': '4.863', 'learning_rate': '8.958e-06', 'epoch': '1.661'}
+{'loss': '0.4962', 'grad_norm': '6.295', 'learning_rate': '8.307e-06', 'epoch': '1.759'}
+{'loss': '0.4814', 'grad_norm': '5.01', 'learning_rate': '7.656e-06', 'epoch': '1.857'}
+{'loss': '0.4837', 'grad_norm': '5.783', 'learning_rate': '7.005e-06', 'epoch': '1.955'}
+  return func(*args, **kwargs)
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: FutureWarning: `torch.distributed.all_gather_into_tensor` is deprecated. Please use `torch.distributed.all_gather_single` instead.
+  return func(*args, **kwargs)
+{'eval_loss': '0.9676', 'eval_accuracy': '0.5515', 'eval_macro_f1': '0.5259', 'eval_precision': '0.596', 'eval_recall': '0.3194', 'eval_f1': '0.4159', 'eval_auroc': '0.598', 'eval_pairwise_acc': '0.6806', 'eval_runtime': '23.72', 'eval_samples_per_second': '86.83', 'eval_steps_per_second': '43.42', 'epoch': '1.955'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'loss': '0.402', 'grad_norm': '6.387', 'learning_rate': '6.354e-06', 'epoch': '2.051'}
+{'loss': '0.2847', 'grad_norm': '12.74', 'learning_rate': '5.703e-06', 'epoch': '2.149'}
+{'loss': '0.3653', 'grad_norm': '7.795', 'learning_rate': '5.052e-06', 'epoch': '2.247'}
+{'loss': '0.2963', 'grad_norm': '5.368', 'learning_rate': '4.401e-06', 'epoch': '2.344'}
+{'loss': '0.3557', 'grad_norm': '14.75', 'learning_rate': '3.75e-06', 'epoch': '2.442'}
+{'loss': '0.338', 'grad_norm': '7.16', 'learning_rate': '3.099e-06', 'epoch': '2.54'}
+{'loss': '0.2986', 'grad_norm': '7.665', 'learning_rate': '2.448e-06', 'epoch': '2.638'}
+{'loss': '0.3348', 'grad_norm': '7.653', 'learning_rate': '1.797e-06', 'epoch': '2.736'}
+{'loss': '0.35', 'grad_norm': '13.04', 'learning_rate': '1.146e-06', 'epoch': '2.833'}
+{'loss': '0.292', 'grad_norm': '7.575', 'learning_rate': '4.948e-07', 'epoch': '2.931'}
+  return func(*args, **kwargs)
+{'eval_loss': '1.166', 'eval_accuracy': '0.5607', 'eval_macro_f1': '0.5522', 'eval_precision': '0.5837', 'eval_recall': '0.4233', 'eval_f1': '0.4907', 'eval_auroc': '0.5956', 'eval_pairwise_acc': '0.6602', 'eval_runtime': '23.68', 'eval_samples_per_second': '87', 'eval_steps_per_second': '43.5', 'epoch': '3'}
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.
+  return func(*args, **kwargs)
+{'train_runtime': '1971', 'train_samples_per_second': '12.45', 'train_steps_per_second': '0.39', 'train_loss': '0.4828', 'epoch': '3'}
+[VRAM] peak allocated 5.0 GiB, reserved 5.3 GiB
+/scratch/scholar/aryalm/persuasion-env/lib/python3.12/site-packages/torch/distributed/c10d_logger.py:83: FutureWarning: `torch.distributed.all_gather_into_tensor` is deprecated. Please use `torch.distributed.all_gather_single` instead.
+  return func(*args, **kwargs)
+=== TEST METRICS ===
+  loss      : 0.9860
+  accuracy  : 0.5619
+  macro_f1  : 0.5404
+  precision : 0.6092
+  recall    : 0.3454
+  f1        : 0.4409
+  auroc     : 0.6062
+  pairwise_acc: 0.6788
+  runtime   : 25.4210
+  samples_per_second: 84.4970
+  steps_per_second: 42.2490
+  pairwise_acc_shorter_won: 0.6012
+=== TEST METRICS ===
+  loss      : 0.9860
+  accuracy  : 0.5619
+  macro_f1  : 0.5404
+  precision : 0.6092
+  recall    : 0.3454
+  f1        : 0.4409
+  auroc     : 0.6062
+  pairwise_acc: 0.6788
+  runtime   : 25.6877
+  samples_per_second: 83.6200
+  steps_per_second: 41.8100
+  pairwise_acc_shorter_won: 0.6012
+Saved model locally -> outputs/cmv-pairwise-from-cmv_vote_pairs_all-pairwise/  (add --push to upload)
+Saved model locally -> outputs/cmv-pairwise-from-cmv_vote_pairs_all-pairwise/  (add --push to upload)
+[CLEANUP] deleted the checkpoints in outputs/cmv-pairwise-from-cmv_vote_pairs_all-pairwise/
