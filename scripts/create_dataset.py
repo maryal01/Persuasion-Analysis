@@ -989,6 +989,9 @@ def parse_args():
                          "cmv_discussion -> cmv_discussion, cmv_discussion_op_only; "
                          "cmv_discussion_pairs -> cmv_discussion_pairs_top)")
     ap.add_argument("--dry-run", action="store_true", help="build and print stats without pushing")
+    ap.add_argument("--save-dir", default=None,
+                    help="save each config to <save-dir>/<config> instead of pushing it, for "
+                         "train_delta.py --dataset-dir and predict.py --dataset-dir; needs no Hub access")
     ap.add_argument("--hub-branch", default="main",
                     help="branch of the dataset repo to push to; new or rebuilt configs go to a branch such as "
                          "t1-t2, not main (default: %(default)s)")
@@ -997,7 +1000,8 @@ def parse_args():
 def main():
     args = parse_args()
     token = os.environ.get("HF_TOKEN")
-    if not args.dry_run:
+    push = not args.dry_run and not args.save_dir
+    if push:
         login(token=token)
     for source in args.sources:
         path, builder = SOURCES[source]
@@ -1007,7 +1011,10 @@ def main():
                 counts = Counter(ds["label"]) if names else {}
                 print(f"[{name}] {split:10s} {len(ds):7d} rows  "
                       + ", ".join(f"{n}={counts[i]}" for i, n in enumerate(names)))
-            if not args.dry_run:
+            if args.save_dir and not args.dry_run:
+                dsd.save_to_disk(os.path.join(args.save_dir, name))
+                print(f"[{name}] saved -> {os.path.join(args.save_dir, name)}")
+            elif push:
                 dsd.push_to_hub(REPO, config_name=name, private=True, token=token, revision=args.hub_branch)
                 print(f"[{name}] pushed -> https://huggingface.co/datasets/{REPO} (config: {name}, "
                       f"branch: {args.hub_branch}, private)")
