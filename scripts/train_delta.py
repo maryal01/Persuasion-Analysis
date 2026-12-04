@@ -39,6 +39,7 @@ from transformers import (
 )
 
 from common.audience import AUDIENCE_SOURCES, add_post_ids, add_profiles
+from common.environment import require_project_environment
 from common.splits import SPLIT_KINDS, temporal_split
 from common.voter_record import RECORD_KINDS, add_records
 
@@ -348,6 +349,7 @@ def check_classes(model, model_labels, label_names, config):
         print(f"[CLASSES] {model}: " + ", ".join(f"{a} -> {b}" for a, b in zip(model_labels, label_names)))
 
 def main():
+    require_project_environment()  # here, not on import, so scripts that only import helpers are not stopped
     args = parse_args()
     name = run_name(args)
     # smoke runs get their own dir so a real run never resumes from a smoke checkpoint

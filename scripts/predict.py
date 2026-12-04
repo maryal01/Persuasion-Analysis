@@ -29,6 +29,10 @@ import json
 import os
 import sys
 
+from common.environment import require_project_environment
+
+require_project_environment()  # before the imports that fail, less clearly, in an older environment
+
 import numpy as np
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer

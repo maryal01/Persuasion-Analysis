@@ -2,12 +2,15 @@
 
 ## Quick start
 
-Run everything from the repository root. Steps 1–3 work on a laptop, without a GPU and without a Hugging Face
-token; full training (the last command) needs a GPU: each of our runs used one 80 GB A100 or two 48 GB A40s.
+Needs Linux or macOS with bash, Python 3.10 or newer, and an internet connection (the packages, the public models
+and the corpus come from PyPI, the Hugging Face Hub and Zenodo); see [Setup](#setup) for other systems. Run
+everything from the repository root, in the environment of step 1. Steps 1–3 need no GPU and no Hugging Face
+token. Full training (the last command) needs a CUDA GPU; if it runs out of memory, lower `--batch-size` to 2 or 1
+(the gradient accumulation keeps 32 rows, or pairs, per optimizer step).
 
 ```bash
-# 1. environment: a Python 3.10+ virtual environment in .venv/ with requirements.txt, a check of the GPU
-#    and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl (18 MB) unpacked into cmv/
+# 1. environment: a virtual environment in .venv/ from the first Python 3.10+ found, with requirements.txt,
+#    a check of the GPU and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl (18 MB) unpacked into cmv/
 bash scripts/setup.sh --data
 source .venv/bin/activate
 
@@ -30,8 +33,8 @@ python scripts/train_delta.py --dataset-config cmv --dataset-dir data --pairwise
 
 Step 2 ranks the second reply first. Step 3 prints the pairwise accuracy on the 1,074 test pairs (the share
 of pairs whose delta reply scores higher than its no-delta reply): 0.682, against 0.680 when the training run
-scored the test in bf16 on a GPU. It took 25 minutes on an Apple-silicon laptop; `--limit 200` gives a quick
-look. Its row accuracy (0.500) means nothing for a pairwise model: such a model only ranks the two replies of a
+scored the test in bf16 on a GPU. Without a CUDA GPU it takes about half an hour (25 minutes on an Apple M-series
+laptop); `--limit 200` gives a quick look. Its row accuracy (0.500) means nothing for a pairwise model: such a model only ranks the two replies of a
 pair, so its probabilities are not calibrated (here every test reply gets P(delta) > 0.5). The `cmv` built in step 3 is
 identical, row for row, to the `cmv` config on the Hub. A model trained in step 4 is saved in `outputs/<run>/`
 (the script prints the folder), and `predict.py --model outputs/<run>` scores with it.
@@ -56,7 +59,7 @@ Beyond the quick start:
   | `cmv_vote_pairs_length_matched-pairwise-rev0de2ac2` | length-matched vote pairs only, no T1 training | 0.602 on `cmv` |
   | `cmv_discussion-pairwise-rev9329496` | T1 with the OP's replies put back (`--sources cmv_discussion`) | 0.682 on `cmv_discussion` |
 - **Results** of every run are in `RESULTS.md`, and each analysis is in `analysis/<date>_<name>/README.md` with
-  its exact commands. Section 3 covers Purdue's GPU clusters.
+  its exact commands. Section 3 has the Slurm job files the project trained with.
 
 ## Dataset configs
 
@@ -163,12 +166,29 @@ debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
 
 ## Setup
 
-`bash scripts/setup.sh` makes the environment (see Quick start and `bash scripts/setup.sh --help`); by hand:
+`bash scripts/setup.sh` sets the project up on any Linux or macOS machine with bash and Python 3.10+
+(`--help` lists its options). It
+- uses `$PYTHON` if set, or else the first of `python3.12`, `python3.11`, `python3.10`, `python3.13`, `python3.14`
+  and `python3` that is 3.10 or newer;
+- creates a virtual environment in `.venv/` (or `--venv <dir>`) and installs `requirements.txt` into it;
+- reports whether PyTorch sees a CUDA GPU (or Apple's MPS), whether the public model repo is reachable, and
+  whether your Hugging Face token can read the private dataset repo;
+- with `--data`, downloads Webis-CMV-20's `pairs.jsonl` into `cmv/`, and with `--threads` also `threads.jsonl`.
+
+Apart from pip's download cache, it writes only inside the repository and the `--venv` folder. Rerunning it is
+safe: it keeps an existing environment and existing data files. If no Python 3.10+ is installed, install one
+(python.org, a package manager, conda, pyenv or uv) and point to it: `PYTHON=/path/to/python3.12 bash scripts/setup.sh`.
+
+Without bash (e.g. Windows outside WSL), or in an environment you already have (e.g. conda), install the
+requirements by hand into Python 3.10+:
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+`predict.py` and `train_delta.py` stop with a message saying what to do when they run under Python older
+than 3.10 or transformers older than 5 (an older transformers cannot read the tokenizers saved with the models).
 
 Authenticate once to load configs from the private dataset repo or to push. Create a token at
 <https://huggingface.co/settings/tokens> (a write token to push):

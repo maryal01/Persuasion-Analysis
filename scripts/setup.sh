@@ -4,14 +4,16 @@
 # optionally the Webis-CMV-20 files that scripts/create_dataset.py reads.
 #
 # Usage, from the repository root (Python 3.10 or newer; 3.12 is what the project used):
-#   bash scripts/setup.sh                      # creates .venv/ with python3
-#   PYTHON=python3.12 bash scripts/setup.sh    # pick the interpreter
+#   bash scripts/setup.sh                      # creates .venv/ with the first Python 3.10+ it finds
+#   PYTHON=/path/to/python3.12 bash scripts/setup.sh    # or with this interpreter
 #   bash scripts/setup.sh --venv ~/envs/persuasion
 #   bash scripts/setup.sh --data               # also downloads Webis-CMV-20 pairs.jsonl into cmv/ (18 MB)
 #   bash scripts/setup.sh --data --threads     # and threads.jsonl (661 MB, 3.9 GB unpacked; cmv_thread* configs)
 # Then: source .venv/bin/activate
 #
-# On Purdue's clusters use conda instead, as described in the header of jobs/train.sub.
+# Without PYTHON, it uses the first of python3.12, python3.11, python3.10, python3.13, python3.14 and python3
+# that is 3.10 or newer. Apart from pip's cache it writes only inside the repository and the --venv folder;
+# rerunning it is safe.
 set -euo pipefail
 
 VENV=.venv
@@ -22,7 +24,7 @@ while [[ $# -gt 0 ]]; do
         --venv) VENV=$2; shift 2 ;;
         --data) DATA=true; shift ;;
         --threads) THREADS=true; shift ;;
-        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,/^set -euo/p' "$0" | grep '^#' | cut -c3-; exit 0 ;;
         *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
     esac
 done
@@ -32,10 +34,25 @@ if [[ ! -f requirements.txt || ! -f scripts/train_delta.py ]]; then
     exit 1
 fi
 
-PYTHON=${PYTHON:-python3}
-if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-    echo "$PYTHON is missing or older than 3.10; set PYTHON=<path to python3.10+>" >&2
-    exit 1
+new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; }
+if [[ -n ${PYTHON:-} ]]; then
+    if ! new_enough "$PYTHON"; then
+        echo "PYTHON=$PYTHON is missing or older than 3.10." >&2
+        exit 1
+    fi
+else  # python3 itself is older on some systems (e.g. 3.9)
+    for candidate in python3.12 python3.11 python3.10 python3.13 python3.14 python3; do
+        if command -v "$candidate" >/dev/null && new_enough "$candidate"; then
+            PYTHON=$candidate
+            break
+        fi
+    done
+    if [[ -z ${PYTHON:-} ]]; then
+        echo "No Python 3.10 or newer found (python3 is $(python3 --version 2>&1))." >&2
+        echo "Install one (python.org, a package manager, conda, pyenv or uv), then rerun, naming it if needed:" >&2
+        echo "  PYTHON=/path/to/python3.12 bash scripts/setup.sh" >&2
+        exit 1
+    fi
 fi
 
 # 1. Environment
