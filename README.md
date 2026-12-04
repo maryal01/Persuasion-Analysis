@@ -83,7 +83,7 @@ mean and the sample standard deviation.
 | LR (reply timing) | `python scripts/t1_t2/timing_baseline.py --pairs cmv/pairs.jsonl` (pairwise accuracy 65.5%, AUROC 0.650, about 15 s) | public |
 | Longer reply wins | `python scripts/vote_runs_report.py --baseline cmv@main` | token |
 | MB (text), MB (text + profile) | `python scripts/train_delta.py --dataset-config cmv_common --dataset-revision rq2 --bf16 --seed S`, and the same with `--audience inferred`; see `analysis/2026-11-20_rq2-transfer/`, `analysis/2026-11-28_rq2-profiles/` | token, GPU |
-| Pairwise training block (five rows) | the commands below, then `scripts/t1_seed_report.py` | token, GPU |
+| Pairwise training block (five rows) | the commands below, then `scripts/t1_seed_report.py` | GPU; a token only for the last two rows |
 
 The pairwise block fine-tunes ModernBERT-base on T1 with the Bradley-Terry loss, from the pretrained checkpoints on the
 Hub (stage 1 and stage 2 are not repeated; their commands are in `analysis/2026-12-01_vote-pretraining/`). One pair
@@ -94,7 +94,7 @@ REPO=nlp-final-project11/nlp-project-modernbert
 LM=cmv_vote_pairs_length_matched-pairwise-rev0de2ac2                        # stage 1 on length-matched vote pairs
 TOP=cmv_discussion_pairs_top-pairwise-rev0f996bf-from-$LM                   # stage 2 on discussion pairs
 DISC=93294962d28d6570b5f9c863db3c7d03eecd3284                               # Hub revision of cmv_discussion
-OLD=nlp-final-project11/nlp-project-modernbert-cmv_vote_pairs_all-pairwise  # the first vote model
+OLD=$REPO@cmv_vote_pairs_all-pairwise                                         # the first vote model (public branch)
 for seed in 43 44; do                                  # seed 42 of the last three rows is read from the Hub branches
   C="--pairwise --max-length 8192 --bf16 --batch-size 1 --save-scores --seed $seed"
   python scripts/train_delta.py --dataset-config cmv $C                                  # MB (pairwise)
@@ -109,6 +109,11 @@ python scripts/train_delta.py --dataset-config cmv $C
 python scripts/train_delta.py --dataset-config cmv $C --init-from $OLD
 python scripts/t1_seed_report.py --out-dir outputs/t1_seeds_report      # test and validation accuracy and AUROC per seed, mean and std
 ```
+
+Every checkpoint these commands start from is a branch of the public model repo. Without a token, build `cmv` locally
+(Quick start, step 3) and add `--dataset-dir data` to the first three `train_delta.py` commands of the loop (a
+`--smoke` run of the vote-pretraining command was run this way, from the public branch, without a token and without a
+GPU); the last two rows read the `cmv_discussion` config, which is on the private Hub repo.
 
 **T2, stance change** (Table "T2 results"; the DDO configs are private and the DDO corpus is needed for the logistic regressions)
 
