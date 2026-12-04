@@ -57,3 +57,32 @@ The README numbers are reproducible.
 
 ### Next step
 Commit; decide whether to use the original seed-42 AUROCs from the job logs (0.5950, 0.6062).
+
+## 2026-12-04 15:30 - T2 voting history in three seeds; T1 baseline and vote + T1 in the Scholar setup
+
+### Goal
+Replace the single-run cell MB (text + earlier voting history) by three seeds in one setup; check whether the Scholar setup changes the T1 rows.
+
+### Setup / inputs
+T2: `ddo_switch --voter-record earlier`, seeds 42 (ferrari), 43, 44 (porsche), 2 GPU DDP, code of commit c96f733 (resumed runs used the later main version; the diff is dataset loading and environment checks only). T1: ferrari, code a783fde, `--gradient-checkpointing`, 2 GPU. Ferrari reached with `~/.ssh/id_ed25519_claude_ferrari`.
+
+### Command
+See the added sections of `analysis/2026-12-03_fill-report-tables/README.md`; `jobs/run_t1_original_setup.sh`.
+
+### Files changed
+`RESULTS.md`, analysis README, `results/t2_record_earlier_seeds/`, `jobs/run_t1_original_setup.sh`.
+
+### Outputs
+Porsche `outputs/ddo_switch-record-earlier-seed43|44`; ferrari `/data/tezcanb/persuasion/work/t2-seed42/` and `/data/tezcanb/persuasion/work/vp-orig-setup/`.
+
+### Result summary
+T2: AUROC 0.766 +- 0.015, F1 0.256 +- 0.024. T1 in the Scholar setup: baseline 67.6 +- 1.3 / 59.4, vote + T1 67.3 +- 1.1 / 60.7, seed 42: 67.1 and 67.0.
+
+### Errors / issues
+T2 seeds were briefly relaunched on 1 GPU and then returned to 2 GPU at the user's request; the single-GPU launch was stopped within seconds. All three T2 runs were resumed from checkpoints after being stopped (seeds 43/44 at step 2000, seed 42 at step 500). A first doc-update script stopped half way on a non-matching line; fixed.
+
+### Interpretation
+The seed-42 rerun in the Scholar setup does not reproduce the original logs either, so the gap is not caused by DDP or checkpointing.
+
+### Next step
+Commit; when the Scholar eval-only branches appear, compare the original models' scores with the reruns.

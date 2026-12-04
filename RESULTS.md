@@ -68,7 +68,7 @@ Details and commands: `analysis/2026-12-03_fill-report-tables/`. Test metrics.
 | T2 decided voters | LR (initial stance + year), F1 of switched | 0.154 (AUROC 0.643) | rerun of `listener_baseline.py` with F1 |
 | T2 decided voters | LR (profile), F1 | 0.175 (AUROC 0.677; table: 0.678) | same |
 | T2 earlier voting history | LR (earlier years only), F1 | 0.164 (AUROC 0.674) | same |
-| T2 earlier voting history | MB (text + earlier voting history), F1 | 0.244 (AUROC 0.767, seed 42, one run) | eval-only of `nlp-project-modernbert-ddo_switch-record-earlier` |
+| T2 earlier voting history | MB (text + earlier voting history), 3 seeds | AUROC 0.766 ± 0.015 (0.766, 0.751, 0.781), F1 0.256 ± 0.024 (0.234, 0.252, 0.281) | retrained seeds 42, 43, 44, all 2 GPU DDP (4 x 2 x 4 rows), bf16, no gradient checkpointing; seed 42 on ferrari, 43/44 on porsche |
 | T5a | LR post + Receptiviti + date (770 posts) | 0.731 | `analysis/2026-12-02_t5_date_rows/` |
 | T5a | MB post + LIWC + Receptiviti + date (770 posts) | 0.722 ± 0.004 (3 seeds) | same |
 | T5a | MB post + history text + date (2,588 posts) | 0.673 ± 0.001 (3 seeds) | same |
