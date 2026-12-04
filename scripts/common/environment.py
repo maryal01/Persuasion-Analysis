@@ -1,6 +1,6 @@
 """Stop a script early, with a message that says what to do, when it runs outside the project's environment.
 
-The project needs Python 3.10+ and transformers 5 (requirements.txt). An older transformers fails later with
+The project needs Python 3.12+ (the pinned numpy does) and transformers 5 (requirements.txt). An older transformers fails later with
 an error that does not name the cause: it cannot read the tokenizers saved with our models ("Tokenizer class
 TokenizersBackend does not exist or is not currently imported"). This module reads the installed versions
 without importing the packages, so it works even where importing them would fail.
@@ -12,12 +12,12 @@ Usage, at the top of a script, before importing torch, transformers or datasets:
 import sys
 from importlib.metadata import PackageNotFoundError, version
 
-MIN_PYTHON = (3, 10)
+MIN_PYTHON = (3, 12)
 MIN_TRANSFORMERS_MAJOR = 5
 
 
 def require_project_environment() -> None:
-    """Exit with instructions if this interpreter is older than 3.10 or lacks transformers 5."""
+    """Exit with instructions if this interpreter is older than 3.12 or lacks transformers 5."""
     problems = []
     if sys.version_info < MIN_PYTHON:
         problems.append(f"Python {sys.version.split()[0]} is older than {'.'.join(map(str, MIN_PYTHON))}")
@@ -32,5 +32,5 @@ def require_project_environment() -> None:
         raise SystemExit(
             f"This Python ({sys.executable}) is not the project's environment: {'; '.join(problems)}.\n"
             "Activate the environment made by scripts/setup.sh (source .venv/bin/activate) and rerun, or make it\n"
-            "first with `bash scripts/setup.sh`, which finds a Python 3.10+ itself (or takes PYTHON=/path/to/python3.12).\n"
-            "Any Python 3.10+ environment with `pip install -r requirements.txt` works too; see Setup in README.md.")
+            "first with `bash scripts/setup.sh`, which uses uv or finds a Python 3.12+ itself (or takes PYTHON=/path/to/python3.12).\n"
+            "Any Python 3.12+ environment with `pip install -r requirements.txt` works too; see Setup in README.md.")

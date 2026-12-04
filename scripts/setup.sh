@@ -4,7 +4,7 @@
 # optionally the Webis-CMV-20 files that scripts/create_dataset.py reads.
 #
 # Usage, from the repository root (setup.sh at the top level calls this script from any folder):
-#   bash scripts/setup.sh                      # creates .venv/ with uv, or else with the first Python 3.10+ it finds
+#   bash scripts/setup.sh                      # creates .venv/ with uv, or else with the first Python 3.12+ it finds
 #   PYTHON=3.11 bash scripts/setup.sh          # with uv: another Python version (default 3.12, what the project used)
 #   PYTHON=/path/to/python3.12 bash scripts/setup.sh    # or this interpreter (with or without uv)
 #   bash scripts/setup.sh --venv ~/envs/persuasion
@@ -14,7 +14,7 @@
 #
 # With uv installed (as in the course's grading container) the environment is made by `uv venv` and
 # `uv pip install`; uv downloads the Python itself, so the machine needs none. Without uv, it uses PYTHON or
-# the first of python3.12, python3.11, python3.10, python3.13, python3.14 and python3 that is 3.10 or newer,
+# the first of python3.12, python3.13, python3.14 and python3 that is 3.12 or newer (the pinned numpy needs 3.12),
 # with `python -m venv` and pip. The data files are downloaded and unpacked by the environment's Python, so
 # neither curl nor bunzip2 is needed. Apart from the uv or pip cache it writes only inside the repository and
 # the --venv folder; rerunning it is safe.
@@ -50,22 +50,22 @@ if command -v uv >/dev/null; then
     uv pip install --python "$VENV/bin/python" -r requirements.txt
 else
     echo "== uv is not installed: using python -m venv and pip"
-    new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; }
+    new_enough() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 12))' >/dev/null 2>&1; }
     if [[ -n ${PYTHON:-} ]]; then
         if ! new_enough "$PYTHON"; then
-            echo "PYTHON=$PYTHON is missing or older than 3.10." >&2
+            echo "PYTHON=$PYTHON is missing or older than 3.12 (the pinned numpy needs 3.12)." >&2
             exit 1
         fi
-    else  # python3 itself is older on some systems (e.g. 3.9)
-        for candidate in python3.12 python3.11 python3.10 python3.13 python3.14 python3; do
+    else  # python3 itself is older on many systems
+        for candidate in python3.12 python3.13 python3.14 python3; do
             if command -v "$candidate" >/dev/null && new_enough "$candidate"; then
                 PYTHON=$candidate
                 break
             fi
         done
         if [[ -z ${PYTHON:-} ]]; then
-            echo "No uv and no Python 3.10 or newer found (python3 is $(python3 --version 2>&1))." >&2
-            echo "Install uv (https://docs.astral.sh/uv/) or a Python 3.10+, then rerun, naming the Python if needed:" >&2
+            echo "No uv and no Python 3.12 or newer found (python3 is $(python3 --version 2>&1))." >&2
+            echo "Install uv (https://docs.astral.sh/uv/) or a Python 3.12+, then rerun, naming the Python if needed:" >&2
             echo "  PYTHON=/path/to/python3.12 bash scripts/setup.sh" >&2
             exit 1
         fi

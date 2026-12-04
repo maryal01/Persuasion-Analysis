@@ -2,7 +2,7 @@
 
 ## Quick start
 
-Needs Linux or macOS with bash, [uv](https://docs.astral.sh/uv/) or Python 3.10 or newer, and an internet
+Needs Linux or macOS with bash, [uv](https://docs.astral.sh/uv/) or Python 3.12 or newer, and an internet
 connection (the packages, the public models and the corpus come from PyPI, the Hugging Face Hub and Zenodo); see
 [Setup](#setup) for other systems. Run
 everything from the repository root, in the environment of step 1. Steps 1–3 need no GPU and no Hugging Face
@@ -11,7 +11,7 @@ token. Full training (the last command) needs a CUDA GPU; if it runs out of memo
 
 ```bash
 # 1. environment: a virtual environment in .venv/ with requirements.txt, made by uv (or, without uv, from the
-#    first Python 3.10+ found), a check of the GPU and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl
+#    first Python 3.12+ found), a check of the GPU and of Hub access, and (--data) Webis-CMV-20's pairs.jsonl
 #    (18 MB) unpacked into cmv/
 bash setup.sh --data
 source .venv/bin/activate
@@ -168,14 +168,14 @@ debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
 
 ## Setup
 
-`bash setup.sh` sets the project up on any Linux or macOS machine with bash and either uv or Python 3.10+
+`bash setup.sh` sets the project up on any Linux or macOS machine with bash and either uv or Python 3.12+
 (`--help` lists its options). `setup.sh` at the top level can be run from any folder and calls
 `scripts/setup.sh`, which does the work. It
 - with [uv](https://docs.astral.sh/uv/) installed (as in the course's grading container), creates the virtual
   environment with `uv venv` and installs `requirements.txt` with `uv pip install`; uv downloads Python 3.12
   itself (or the version or interpreter in `$PYTHON`), so the machine needs no Python;
-- without uv, uses `$PYTHON` if set, or else the first of `python3.12`, `python3.11`, `python3.10`, `python3.13`,
-  `python3.14` and `python3` that is 3.10 or newer, with `python -m venv` and pip;
+- without uv, uses `$PYTHON` if set, or else the first of `python3.12`, `python3.13`, `python3.14` and `python3`
+  that is 3.12 or newer (the pinned numpy needs Python 3.12), with `python -m venv` and pip;
 - puts the environment in `.venv/` (or `--venv <dir>`);
 - reports whether PyTorch sees a CUDA GPU (or Apple's MPS), whether the public model repo is reachable, and
   whether your Hugging Face token can read the private dataset repo;
@@ -183,12 +183,12 @@ debate and the voter apart; see `analysis/2026-11-30_t4-vote-prediction/`.
   (with the environment's Python, so neither curl nor bunzip2 is needed).
 
 Apart from the uv or pip download cache, it writes only inside the repository and the `--venv` folder. Rerunning
-it is safe: it keeps an existing environment and existing data files. If neither uv nor a Python 3.10+ is
+it is safe: it keeps an existing environment and existing data files. If neither uv nor a Python 3.12+ is
 installed, install uv, or a Python (python.org, a package manager, conda, pyenv) and point to it:
 `PYTHON=/path/to/python3.12 bash setup.sh`.
 
 Without bash (e.g. Windows outside WSL), or in an environment you already have (e.g. conda), install the
-requirements by hand into Python 3.10+:
+requirements by hand into Python 3.12+:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
@@ -196,7 +196,7 @@ pip install -r requirements.txt
 ```
 
 `predict.py` and `train_delta.py` stop with a message saying what to do when they run under Python older
-than 3.10 or transformers older than 5 (an older transformers cannot read the tokenizers saved with the models).
+than 3.12 or transformers older than 5 (an older transformers cannot read the tokenizers saved with the models).
 
 Authenticate once to load configs from the private dataset repo or to push. Create a token at
 <https://huggingface.co/settings/tokens> (a write token to push):
