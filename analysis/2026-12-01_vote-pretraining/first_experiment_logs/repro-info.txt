@@ -1,0 +1,324 @@
+== sacct
+JobID           JobName              Submit               Start                 End                                          AllocTRES        NodeList      State 
+------------ ---------- ------------------- ------------------- ------------------- -------------------------------------------------- --------------- ---------- 
+495810       persuasion 2026-11-27T01:07:28 2026-11-27T01:08:20 2026-11-27T02:44:44        billing=16,cpu=16,gres/gpu=2,mem=64G,node=1    scholar-j001  COMPLETED 
+495817       persuasion 2026-11-27T01:08:08 2026-11-27T03:22:42 2026-11-27T03:56:41        billing=16,cpu=16,gres/gpu=2,mem=64G,node=1    scholar-j001  COMPLETED 
+495819       persuasion 2026-11-27T01:08:12 2026-11-27T02:44:45 2026-11-27T03:20:11        billing=16,cpu=16,gres/gpu=2,mem=64G,node=1    scholar-j002  COMPLETED 
+== training_args cmv-pairwise
+{
+  "output_dir": "outputs/cmv-pairwise",
+  "per_device_train_batch_size": 1,
+  "num_train_epochs": 3,
+  "max_steps": -1,
+  "learning_rate": 2e-05,
+  "lr_scheduler_type": "linear",
+  "lr_scheduler_kwargs": null,
+  "warmup_steps": 0,
+  "optim": "adamw_torch_fused",
+  "optim_args": null,
+  "weight_decay": 0.0,
+  "adam_beta1": 0.9,
+  "adam_beta2": 0.999,
+  "adam_epsilon": 1e-08,
+  "optim_target_modules": null,
+  "gradient_accumulation_steps": 16,
+  "average_tokens_across_devices": true,
+  "max_grad_norm": 1.0,
+  "label_smoothing_factor": 0.0,
+  "bf16": true,
+  "fp16": false,
+  "bf16_full_eval": false,
+  "fp16_full_eval": false,
+  "tf32": null,
+  "gradient_checkpointing": true,
+  "gradient_checkpointing_kwargs": null,
+  "torch_compile": false,
+  "torch_compile_backend": null,
+  "torch_compile_mode": null,
+  "use_liger_kernel": false,
+  "liger_kernel_config": null,
+  "use_cache": false,
+  "neftune_noise_alpha": null,
+  "torch_empty_cache_steps": null,
+  "auto_find_batch_size": false,
+  "logging_strategy": "steps",
+  "logging_steps": 25,
+  "logging_first_step": false,
+  "log_on_each_node": true,
+  "logging_nan_inf_filter": true,
+  "include_num_input_tokens_seen": "no",
+  "log_level": "passive",
+  "log_level_replica": "warning",
+  "disable_tqdm": false,
+  "report_to": [],
+  "run_name": null,
+  "project": "huggingface",
+  "trackio_space_id": null,
+  "trackio_bucket_id": null,
+  "trackio_static_space_id": null,
+  "eval_strategy": "steps",
+  "eval_steps": 500,
+  "eval_delay": 0,
+  "per_device_eval_batch_size": 1,
+  "prediction_loss_only": false,
+  "eval_on_start": false,
+  "eval_do_concat_batches": true,
+  "eval_use_gather_object": false,
+  "eval_accumulation_steps": null,
+  "include_for_metrics": [],
+  "batch_eval_metrics": false,
+  "save_only_model": false,
+  "save_strategy": "steps",
+  "save_steps": 500,
+  "save_on_each_node": false,
+  "save_total_limit": 1,
+  "enable_jit_checkpoint": false,
+  "push_to_hub": false,
+  "hub_token": "<HUB_TOKEN>",
+  "hub_private_repo": true,
+  "hub_model_id": "nlp-final-project11/nlp-project-modernbert-cmv-pairwise",
+  "hub_strategy": "every_save",
+  "hub_always_push": false,
+  "hub_revision": null,
+  "load_best_model_at_end": true,
+  "metric_for_best_model": "pairwise_acc",
+  "greater_is_better": true,
+  "ignore_data_skip": false,
+  "restore_callback_states_from_checkpoint": false,
+  "full_determinism": false,
+  "seed": 42,
+  "data_seed": null,
+  "use_cpu": false,
+  "accelerator_config": {
+    "split_batches": false,
+    "dispatch_batches": null,
+    "even_batches": true,
+    "use_seedable_sampler": true,
+    "non_blocking": false,
+    "gradient_accumulation_kwargs": null
+  },
+  "parallelism_config": null,
+  "dataloader_drop_last": false,
+  "dataloader_num_workers": 0,
+  "dataloader_pin_memory": true,
+  "dataloader_persistent_workers": false,
+  "dataloader_prefetch_factor": null,
+  "dataloader_multiprocessing_context": null,
+  "dataloader_in_order": true,
+  "remove_unused_columns": false,
+  "label_names": null,
+  "train_sampling_strategy": "random",
+  "length_column_name": "length",
+  "ddp_find_unused_parameters": null,
+  "ddp_bucket_cap_mb": null,
+  "ddp_broadcast_buffers": null,
+  "ddp_static_graph": null,
+  "ddp_backend": null,
+  "ddp_timeout": 1800,
+  "fsdp": null,
+  "fsdp_config": null,
+  "deepspeed": null,
+  "debug": [],
+  "skip_memory_metrics": true,
+  "do_train": false,
+  "do_eval": true,
+  "do_predict": false,
+  "resume_from_checkpoint": null,
+  "local_rank": -1
+}
+== training_args cmv-pairwise-from-cmv_vote_pairs_all-pairwise
+{
+  "output_dir": "outputs/cmv-pairwise-from-cmv_vote_pairs_all-pairwise",
+  "per_device_train_batch_size": 1,
+  "num_train_epochs": 3,
+  "max_steps": -1,
+  "learning_rate": 2e-05,
+  "lr_scheduler_type": "linear",
+  "lr_scheduler_kwargs": null,
+  "warmup_steps": 0,
+  "optim": "adamw_torch_fused",
+  "optim_args": null,
+  "weight_decay": 0.0,
+  "adam_beta1": 0.9,
+  "adam_beta2": 0.999,
+  "adam_epsilon": 1e-08,
+  "optim_target_modules": null,
+  "gradient_accumulation_steps": 16,
+  "average_tokens_across_devices": true,
+  "max_grad_norm": 1.0,
+  "label_smoothing_factor": 0.0,
+  "bf16": true,
+  "fp16": false,
+  "bf16_full_eval": false,
+  "fp16_full_eval": false,
+  "tf32": null,
+  "gradient_checkpointing": true,
+  "gradient_checkpointing_kwargs": null,
+  "torch_compile": false,
+  "torch_compile_backend": null,
+  "torch_compile_mode": null,
+  "use_liger_kernel": false,
+  "liger_kernel_config": null,
+  "use_cache": false,
+  "neftune_noise_alpha": null,
+  "torch_empty_cache_steps": null,
+  "auto_find_batch_size": false,
+  "logging_strategy": "steps",
+  "logging_steps": 25,
+  "logging_first_step": false,
+  "log_on_each_node": true,
+  "logging_nan_inf_filter": true,
+  "include_num_input_tokens_seen": "no",
+  "log_level": "passive",
+  "log_level_replica": "warning",
+  "disable_tqdm": false,
+  "report_to": [],
+  "run_name": null,
+  "project": "huggingface",
+  "trackio_space_id": null,
+  "trackio_bucket_id": null,
+  "trackio_static_space_id": null,
+  "eval_strategy": "steps",
+  "eval_steps": 500,
+  "eval_delay": 0,
+  "per_device_eval_batch_size": 1,
+  "prediction_loss_only": false,
+  "eval_on_start": false,
+  "eval_do_concat_batches": true,
+  "eval_use_gather_object": false,
+  "eval_accumulation_steps": null,
+  "include_for_metrics": [],
+  "batch_eval_metrics": false,
+  "save_only_model": false,
+  "save_strategy": "steps",
+  "save_steps": 500,
+  "save_on_each_node": false,
+  "save_total_limit": 1,
+  "enable_jit_checkpoint": false,
+  "push_to_hub": false,
+  "hub_token": "<HUB_TOKEN>",
+  "hub_private_repo": true,
+  "hub_model_id": "nlp-final-project11/nlp-project-modernbert-cmv-pairwise-from-cmv_vote_pairs_all-pairwise",
+  "hub_strategy": "every_save",
+  "hub_always_push": false,
+  "hub_revision": null,
+  "load_best_model_at_end": true,
+  "metric_for_best_model": "pairwise_acc",
+  "greater_is_better": true,
+  "ignore_data_skip": false,
+  "restore_callback_states_from_checkpoint": false,
+  "full_determinism": false,
+  "seed": 42,
+  "data_seed": null,
+  "use_cpu": false,
+  "accelerator_config": {
+    "split_batches": false,
+    "dispatch_batches": null,
+    "even_batches": true,
+    "use_seedable_sampler": true,
+    "non_blocking": false,
+    "gradient_accumulation_kwargs": null
+  },
+  "parallelism_config": null,
+  "dataloader_drop_last": false,
+  "dataloader_num_workers": 0,
+  "dataloader_pin_memory": true,
+  "dataloader_persistent_workers": false,
+  "dataloader_prefetch_factor": null,
+  "dataloader_multiprocessing_context": null,
+  "dataloader_in_order": true,
+  "remove_unused_columns": false,
+  "label_names": null,
+  "train_sampling_strategy": "random",
+  "length_column_name": "length",
+  "ddp_find_unused_parameters": null,
+  "ddp_bucket_cap_mb": null,
+  "ddp_broadcast_buffers": null,
+  "ddp_static_graph": null,
+  "ddp_backend": null,
+  "ddp_timeout": 1800,
+  "fsdp": null,
+  "fsdp_config": null,
+  "deepspeed": null,
+  "debug": [],
+  "skip_memory_metrics": true,
+  "do_train": false,
+  "do_eval": true,
+  "do_predict": false,
+  "resume_from_checkpoint": null,
+  "local_rank": -1
+}
+== git
+12c851dac3e4971b0c591ae6e3185d2df3f1a095
+af94c30 HEAD@{2026-11-27 08:25:36 -0500}: pull: Fast-forward
+a7ca2e7 HEAD@{2026-11-27 08:25:36 -0500}: checkout: moving from vote-pretraining to vote-pretraining
+a7ca2e7 HEAD@{2026-11-27 08:00:03 -0500}: pull: Fast-forward
+327d046 HEAD@{2026-11-27 01:06:25 -0500}: pull: Fast-forward
+085b289 HEAD@{2026-11-26 23:21:36 -0500}: pull: Fast-forward
+bb25c87 HEAD@{2026-11-26 23:16:18 -0500}: checkout: moving from vote-pretraining to vote-pretraining
+bb25c87 HEAD@{2026-11-26 23:16:06 -0500}: pull: Fast-forward
+0ad8a6e HEAD@{2026-11-26 23:16:04 -0500}: checkout: moving from cmv-thread-training to vote-pretraining
+a526b75 HEAD@{2026-11-26 23:15:57 -0500}: reset: moving to HEAD
+a526b75 HEAD@{2026-11-26 22:32:25 -0500}: reset: moving to HEAD~1
+23e1547 HEAD@{2026-11-26 22:31:50 -0500}: checkout: moving from vote-pretraining to cmv-thread-training
+0ad8a6e HEAD@{2026-11-26 22:22:43 -0500}: reset: moving to 0ad8a6ef8a93e29534157a339e17d69fcf4b3b21
+0ad8a6e HEAD@{2026-11-26 22:18:13 -0500}: checkout: moving from main to vote-pretraining
+683371f HEAD@{2026-11-26 22:17:55 -0500}: checkout: moving from cmv-thread-training to main
+23e1547 HEAD@{2026-11-26 21:57:35 -0500}: checkout: moving from main to cmv-thread-training
+683371f HEAD@{2026-11-26 21:57:22 -0500}: pull: Fast-forward
+94de8a1 HEAD@{2026-11-26 21:57:19 -0500}: checkout: moving from cmv-thread-training to main
+23e1547 HEAD@{2026-11-26 21:55:30 -0500}: commit: update
+?? jobs/persuasion-486753.out
+?? jobs/persuasion-486757.out
+?? persuasion-495785.out
+?? persuasion-495795.out
+?? persuasion-495796.out
+?? persuasion-495797.out
+?? persuasion-495809.out
+?? persuasion-495810.out
+?? persuasion-495811.out
+?? persuasion-495812.out
+?? persuasion-495813.out
+?? persuasion-495814.out
+?? persuasion-495815.out
+?? persuasion-495816.out
+?? persuasion-495817.out
+?? persuasion-495818.out
+?? persuasion-495819.out
+?? persuasion-495820.out
+?? persuasion-495877.out
+?? persuasion-495879.out
+?? persuasion-495880.out
+?? persuasion-495881.out
+?? persuasion-495882.out
+?? persuasion-495883.out
+?? persuasion-495884.out
+?? persuasion-495885.out
+?? persuasion-495886.out
+?? persuasion-495887.out
+?? persuasion-495888.out
+?? persuasion-495889.out
+?? persuasion-495890.out
+?? persuasion-495891.out
+?? persuasion-495892.out
+?? persuasion-495893.out
+?? persuasion-495894.out
+?? persuasion-495895.out
+?? persuasion-495896.out
+?? persuasion-495897.out
+?? persuasion-495898.out
+?? persuasion-495899.out
+?? persuasion-495900.out
+?? persuasion-495901.out
+?? persuasion-495902.out
+?? persuasion-495903.out
+?? persuasion-495904.out
+?? persuasion-497146.out
+?? persuasion-497147.out
+?? persuasion-497148.out
+?? persuasion-497149.out
+?? persuasion-497150.out
+?? persuasion-497151.out
+?? persuasion-497152.out
+?? persuasion-497156.out
+?? repro-info.txt

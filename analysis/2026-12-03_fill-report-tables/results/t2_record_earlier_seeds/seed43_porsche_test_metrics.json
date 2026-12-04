@@ -1,0 +1,41 @@
+{
+  "run": "ddo_switch-record-earlier-seed43",
+  "dataset": {
+    "config": "ddo_switch",
+    "revision": "main"
+  },
+  "split": "random",
+  "audience": "none",
+  "voter_record": "earlier",
+  "shuffled_audience": false,
+  "seed": 43,
+  "model": "answerdotai/ModernBERT-base",
+  "tag": null,
+  "max_length": 4096,
+  "metrics": {
+    "loss": 0.6485695838928223,
+    "accuracy": 0.8054747647562018,
+    "macro_f1": 0.5698464098025152,
+    "precision": 0.16594265855777585,
+    "recall": 0.5190217391304348,
+    "f1": 0.25148123765635283,
+    "auroc": 0.7505003631788268,
+    "runtime": 87.6443,
+    "samples_per_second": 66.69,
+    "steps_per_second": 8.341
+  },
+  "per_class": {
+    "stayed": {
+      "precision": 0.9622922880272688,
+      "recall": 0.8247215628993975,
+      "f1": 0.8882115819486776,
+      "rows": 5477
+    },
+    "switched": {
+      "precision": 0.16594265855777585,
+      "recall": 0.5190217391304348,
+      "f1": 0.25148123765635283,
+      "rows": 368
+    }
+  }
+}
