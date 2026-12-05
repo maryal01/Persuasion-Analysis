@@ -28,18 +28,47 @@ LM = "cmv_vote_pairs_length_matched-pairwise-rev0de2ac2"
 DISC_TOP = f"cmv_discussion_pairs_top-pairwise-rev0f996bf-from-{LM}"
 REV_DISC = "rev9329496"
 
-# name -> (label, local run name template with {s} for the seed, seed-42 Hub branch or None, seed-42 log accuracy)
+# name -> (label, run folder names without the seed part (current name of train_delta.py first, then the name before
+# 3 December 2026), seed-42 Hub branch or None, seed-42 log accuracy)
 CONFIGS = {
-    "baseline": ("ModernBERT pairwise baseline", "cmv-pairwise-seed{s}", None, 0.676),
-    "vote_all_t1": ("Vote pretraining + T1", "cmv-pairwise-seed{s}-from-cmv_vote_pairs_all-pairwise", None, 0.679),
-    "lm_vote_t1": ("Length-matched vote pretraining + T1", f"cmv-pairwise-seed{{s}}-from-{LM}",
-                   f"cmv-pairwise-from-{LM}", None),
-    "modernbert_op_replies": ("ModernBERT + OP replies", f"cmv_discussion-pairwise-{REV_DISC}-seed{{s}}",
+    "baseline": ("ModernBERT pairwise baseline", ["cmv-pairwise-len8192", "cmv-pairwise"], None, 0.676),
+    "vote_all_t1": ("Vote pretraining + T1",
+                    ["cmv-pairwise-len8192-init-cmv_vote_pairs_all-pairwise", "cmv-pairwise-from-cmv_vote_pairs_all-pairwise"],
+                    None, 0.679),
+    "lm_vote_t1": ("Length-matched vote pretraining + T1",
+                   [f"cmv-pairwise-len8192-init-{LM}", f"cmv-pairwise-from-{LM}"], f"cmv-pairwise-from-{LM}", None),
+    "modernbert_op_replies": ("ModernBERT + OP replies",
+                              [f"cmv_discussion-pairwise-{REV_DISC}-len8192", f"cmv_discussion-pairwise-{REV_DISC}"],
                               f"cmv_discussion-pairwise-{REV_DISC}", None),
     "twostage_disc_top": ("Two-stage discussion (top) + T1 with OP replies",
-                          f"cmv_discussion-pairwise-{REV_DISC}-seed{{s}}-from-{DISC_TOP}",
+                          [f"cmv_discussion-pairwise-{REV_DISC}-len8192-init-{DISC_TOP}",
+                           f"cmv_discussion-pairwise-{REV_DISC}-from-{DISC_TOP}"],
                           f"cmv_discussion-pairwise-{REV_DISC}-from-{DISC_TOP}", None),
 }
+
+
+def load_local(outputs, bases, seed):
+    """The first local run folder of this seed that exists and holds metrics and scores, or None."""
+    for name in run_folders(bases, seed):
+        run = load_run("local", outputs, run=name)
+        if run is not None:
+            return run
+    return None
+
+
+def run_folders(bases, seed):
+    """Candidate folder names of a run: the name train_delta.py gives it (seed 42 has no seed part; before 3 December
+    2026 the seed part came before `-from-<model>`, since then it is last)."""
+    names = []
+    for base in bases:
+        if seed == 42:
+            names.append(base)
+        else:
+            names.append(f"{base}-seed{seed}")
+            if "-from-" in base:  # old order: <config>-seed<N>-from-<model>
+                head, tail = base.split("-from-", 1)
+                names.append(f"{head}-seed{seed}-from-{tail}")
+    return names
 
 
 def read_scores(path):
@@ -108,18 +137,18 @@ def main():
     args = ap.parse_args()
 
     summary = {}
-    for key, (label, template, branch42, log_acc42) in CONFIGS.items():
+    for key, (label, bases, branch42, log_acc42) in CONFIGS.items():
         per_seed = {}
         for seed in args.seeds:
             if seed == 42:
                 run = load_run("hub", args.outputs, branch=branch42) if branch42 else None
                 if run is None and log_acc42 is not None:
-                    run = load_run("local", args.outputs, run=template.format(s=seed).replace("-seed{}".format(seed), ""))
+                    run = load_local(args.outputs, bases, seed)
                 if run is None and log_acc42 is not None:
                     run = {"test": {"pairwise_acc": log_acc42, "auroc": None}, "validation": None,
                            "note": "test accuracy from the job log (README); run was not pushed"}
             else:
-                run = load_run("local", args.outputs, run=template.format(s=seed))
+                run = load_local(args.outputs, bases, seed)
             per_seed[seed] = run
         summary[key] = {"label": label, "seeds": per_seed}
         if log_acc42 is not None:
