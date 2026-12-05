@@ -225,9 +225,9 @@ who stayed. Chance is 0.500.
 | Model | AUROC | F1 (switched) | Precision | Recall | Macro-F1 | Accuracy |
 |---|---|---|---|---|---|---|
 | Always "stayed" | 0.500 | 0.000 | – | 0.000 | 0.484 | 93.7% |
-| Side before the debate | 0.586 | – | – | – | – | – |
-| Year of the debate | 0.609 | – | – | – | – | – |
-| Side before × year | 0.640 | – | – | – | – | – |
+| Side before the debate (group switch rate) | 0.586 | – | – | – | – | – |
+| Year of the debate (group switch rate) | 0.609 | – | – | – | – | – |
+| Side before × year (group switch rate) | 0.640 | – | – | – | – | – |
 | **ModernBERT-base, text only** | **0.719** | 0.217 | 0.138 | 0.511 | 0.540 | 76.8% |
 
 - Model: [`nlp-final-project11/nlp-project-modernbert-ddo_switch`](https://huggingface.co/nlp-final-project11/nlp-project-modernbert-ddo_switch)
@@ -240,7 +240,9 @@ who stayed. Chance is 0.500.
 - With 368 switchers, AUROC has a rough 95% interval of ±0.03 (about 0.69–0.75). Voters of the same
   debate share a transcript, so the true interval is wider.
 - The three middle rows use no text. Each scores a vote with the training-set switch rate of its
-  group. Voters who started on Pro switched more often than those on Con (8.3% against 5.0%), and
+  group. They are rates, not classifiers, so they have no F1, precision, recall or accuracy. The
+  logistic-regression versions of these features, which the report uses, are in the report's T2 table at the top
+  (side before × year 0.643, F1 0.154; profile 0.677, F1 0.175) and in `analysis/2026-11-16_t2-listener-baseline/`. Voters who started on Pro switched more often than those on Con (8.3% against 5.0%), and
   votes in 2007–2010 debates switched about 8–9% of the time, against 4–5% in 2011–2015.
 - Accuracy is below "always stayed" because the loss weights the rare class up. The model flags 1,366
   of the 5,845 votes as switches. 188 of those are real (precision 13.8%, against a base rate of
